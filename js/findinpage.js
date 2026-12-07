@@ -101,7 +101,7 @@ webviews.bindEvent('view-hidden', function (tabId) {
   }
 })
 
-tasks.on('tab-selected', function (tabId) {
+tabs.on('tab-selected', function (tabId) {
   if (tabId !== findinpage.activeTab) {
     findinpage.end()
   }

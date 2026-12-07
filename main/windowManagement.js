@@ -1,47 +1,54 @@
+/* global app, destroyViewsForWindow, sessionStore */
+
 const windows = {
   openWindows: [],
-  hasEverCreatedWindow: false,
   nextId: 1,
   windowFromContents: function (webContents) {
-    return windows.openWindows.find(w => getWindowWebContents(w.win).id === webContents.id)
+    return windows.openWindows.find(w => !w.closed && w.browserContents === webContents)
   },
-  addWindow: function (window) {
-    windows.hasEverCreatedWindow = true
-
-    windows.openWindows.push({
+  addWindow: function (window, chromeView, chromeFrame, initialSession = {}) {
+    const browserContents = chromeView.webContents
+    const entry = {
       id: windows.nextId.toString(),
       win: window,
-      state: {}
-    })
+      browserContents,
+      state: {
+        chromeView,
+        chromeFrame,
+        tabSearchBottom: 0,
+        lastFocused: Date.now(),
+        tabSession: { tabs: [], closedTabs: [], ...initialSession }
+      }
+    }
+    windows.openWindows.push(entry)
 
     window.on('focus', function () {
       windows.getState(window).lastFocused = Date.now()
     })
 
-    window.on('close', function() {
-      // detach WebContentsViews to ensure they aren't destroyed when the window is closed
-      window.getContentView().children.slice(1).forEach(child => window.getContentView().removeChildView(child))
-      windows.openWindows.find(w => w.win === window).closed = true
+    window.on('close', function () {
+      sessionStore.windowClosing()
+      window.contentView.children.forEach(child => {
+        if (child !== chromeFrame) window.contentView.removeChildView(child)
+      })
+      entry.closed = true
     })
 
-    window.on('closed', function() {
-      windows.removeWindow(window)
+    window.on('closed', function () {
+      windows.openWindows.splice(windows.openWindows.indexOf(entry), 1)
+      destroyViewsForWindow(window)
+      if (!browserContents.isDestroyed()) {
+        browserContents.destroy()
+      }
+      sessionStore.windowClosed()
 
-      // Quit on last window closed (ignoring secondary and hidden windows)
+      // Quit on last window closed (ignoring secondary and hidden windows).
       if (windows.openWindows.length === 0 && process.platform !== 'darwin') {
         app.quit()
       }
     })
-  
-    windows.nextId++
-  },
-  removeWindow: function (window) {
-    windows.openWindows.splice(windows.openWindows.findIndex(w => w.win === window), 1)
 
-    //unload WebContentsViews when all windows are closed
-    if (windows.openWindows.length === 0) {
-      destroyAllViews()
-    }
+    windows.nextId++
   },
   getCurrent: function () {
     const lastFocused = windows.openWindows.filter(w => !w.closed).sort((a, b) => b.state.lastFocused - a.state.lastFocused)[0]

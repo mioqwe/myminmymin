@@ -79,7 +79,7 @@
     "taskDeleteWarning": {
       "unsafeHTML": "Opgave slettet. <a>Fortryd?</a>"
     },
-    "tasksSearchTabs": "Søg faner",
+    "tabSearchLabel": "Søg faner",
     "returnToTask": "Vend tilbage til din tidligere opgave",
     "taskDescriptionTwo": "%t og %t", //used to describe a task that has two tabs, %t is replaced with the tab titles
     "taskDescriptionThree": "%t, %t og %n mere", //used to describe a task that has three or more tabs

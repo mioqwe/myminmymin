@@ -3,7 +3,7 @@
 module.exports = {
   initialize: function () {
     if (window.platformType === 'mac') {
-      tasks.on('tab-selected', function (id) {
+      tabs.on('tab-selected', function (id) {
         if (tabs.get(id)) {
           if (tabs.get(id).private) {
             ipc.send('handoffUpdate', { url: '' })
@@ -12,7 +12,7 @@ module.exports = {
           }
         }
       })
-      tasks.on('tab-updated', function (id, key) {
+      tabs.on('tab-updated', function (id, key) {
         if (key === 'url' && tabs.getSelected() === id) {
           if (tabs.get(id).private) {
             ipc.send('handoffUpdate', { url: '' })

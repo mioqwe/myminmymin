@@ -79,7 +79,7 @@
     "taskDeleteWarning": {
       "unsafeHTML": "Tehtävä poistettu. <a>Peru?</a>"
     },
-    "tasksSearchTabs": "Etsi välilehdistä",
+    "tabSearchLabel": "Etsi välilehdistä",
     "returnToTask": "Palaa edelliseen tehtävään",
     "taskDescriptionTwo": "%t ja %t", //used to describe a task that has two tabs, %t is replaced with the tab titles
     "taskDescriptionThree": "%t, %t, ja %n lisää", //used to describe a task that has three or more tabs

@@ -2,6 +2,10 @@
 Creates a group if items that can be navigated through using arrow keys or the tab key
 */
 
+function isVisible (item) {
+  return !item.closest('[hidden]')
+}
+
 const keyboardNavigationHelper = {
   groups: {}, // name: [containers]
   moveFocus: function (group, direction) { // 1: forward, -1: backward
@@ -9,18 +13,18 @@ const keyboardNavigationHelper = {
     var realFocusItem
     var fakeFocusItem
     keyboardNavigationHelper.groups[group].forEach(function (container) {
-      items = items.concat(Array.from(container.querySelectorAll('input:not(.ignores-keyboard-focus), [tabindex="-1"]:not(.ignores-keyboard-focus)')))
+      items = items.concat(Array.from(container.querySelectorAll('input:not(.ignores-keyboard-focus), [tabindex="-1"]:not(.ignores-keyboard-focus)')).filter(isVisible))
       if (!realFocusItem) {
         realFocusItem = container.querySelector(':focus')
       }
       if (!fakeFocusItem) {
-        fakeFocusItem = container.querySelector('.fakefocus')
+        fakeFocusItem = Array.from(container.querySelectorAll('.fakefocus')).find(isVisible)
       }
     })
 
     var currentItem = fakeFocusItem || realFocusItem
 
-    if (!items) {
+    if (items.length === 0) {
       return
     }
     if (!currentItem) {

@@ -1,4 +1,7 @@
 const EventEmitter = require('events')
+const { ipcRenderer } = require('electron')
+
+let overlayBottom = 0
 
 var webviews = require('webviews.js')
 var keybindings = require('keybindings.js')
@@ -18,16 +21,34 @@ function openURLInBackground (url) { // used to open a url in the background, wi
 var searchbar = {
   el: document.getElementById('searchbar'),
   associatedInput: null,
+  scope: null,
   events: new EventEmitter(),
-  show: function (associatedInput) {
+  show: function (associatedInput, scope = null) {
     searchbar.el.hidden = false
     searchbar.associatedInput = associatedInput
+    searchbar.scope = scope
+    if (scope) {
+      associatedInput.dataset.searchbarScope = scope
+      searchbar.el.dataset.searchbarScope = scope
+    } else {
+      delete associatedInput.dataset.searchbarScope
+      delete searchbar.el.dataset.searchbarScope
+    }
+    searchbarPlugins.setScope(scope)
+    searchbar.updateOverlayBounds()
   },
   hide: function () {
+    if (searchbar.scope) {
+      delete searchbar.associatedInput.dataset.searchbarScope
+      delete searchbar.el.dataset.searchbarScope
+      searchbar.scope = null
+      searchbarPlugins.setScope(null)
+    } else {
+      searchbarPlugins.clearAll()
+    }
     searchbar.associatedInput = null
     searchbar.el.hidden = true
-
-    searchbarPlugins.clearAll()
+    searchbar.updateOverlayBounds()
   },
   getValue: function () {
     var text = searchbar.associatedInput.value
@@ -35,8 +56,26 @@ var searchbar = {
   },
   showResults: function (text, inputFlags = {}) {
     searchbarPlugins.run(text, searchbar.associatedInput, inputFlags)
+    searchbar.updateOverlayBounds()
+  },
+  updateOverlayBounds: function () {
+    const bottom = searchbar.scope === 'tabs' ? Math.ceil(searchbar.el.getBoundingClientRect().bottom) : 0
+    if (bottom !== overlayBottom) {
+      overlayBottom = bottom
+      ipcRenderer.send('tab-search-overlay-bounds', bottom)
+    }
+  },
+  activateFirstResult: function () {
+    const firstItem = searchbarPlugins.getContainer(searchbar.scope)?.querySelector('.searchbar-item')
+    if (firstItem) {
+      firstItem.click()
+    }
   },
   openURL: function (url, event) {
+    if (searchbar.scope) {
+      return false
+    }
+
     var hasURLHandler = searchbarPlugins.runURLHandlers(url)
     if (hasURLHandler) {
       return
@@ -55,10 +94,11 @@ var searchbar = {
 }
 
 keyboardNavigationHelper.addToGroup('searchbar', searchbar.el)
+new window.ResizeObserver(searchbar.updateOverlayBounds).observe(searchbar.el)
 
 // mod+enter navigates to searchbar URL + ".com"
 keybindings.defineShortcut('completeSearchbar', function () {
-  if (searchbar.associatedInput) { // if the searchbar is open
+  if (searchbar.associatedInput && !searchbar.scope) {
     var value = searchbar.associatedInput.value
 
     // if the text is already a URL, navigate to that page

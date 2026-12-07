@@ -79,7 +79,7 @@
       "taskDeleteWarning": {
         "unsafeHTML": "Задача выдаленая. <a>Адмяніць?</a>"
       },
-      "tasksSearchTabs": "Шукаць укладкі",
+      "tabSearchLabel": "Шукаць укладкі",
       "returnToTask": "Вярнуцца да папярэдняй задачы",
       "taskDescriptionTwo": "%t і %t", //used to describe a task that has two tabs, %t is replaced with the tab titles
       "taskDescriptionThree": "%t, %t, і яшчэ %n", //used to describe a task that has three or more tabs

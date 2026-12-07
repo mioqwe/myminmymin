@@ -49,13 +49,6 @@ function buildTouchBar () {
         click: function () {
           sendIPCToWindow(windows.getCurrent(), 'addTab')
         }
-      }),
-      new TouchBarButton({
-        accessibilityLabel: l('viewTasks'),
-        icon: getTouchBarIcon('NSImageNameTouchBarListViewTemplate'),
-        click: function () {
-          sendIPCToWindow(windows.getCurrent(), 'toggleTaskOverlay')
-        }
       })
     ]
   })

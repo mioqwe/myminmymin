@@ -10,7 +10,8 @@ var windowIsMaximized = false // affects navbar height on Windows
 var windowIsFullscreen = false
 
 function captureCurrentTab (options) {
-  if (tabs.get(tabs.getSelected()).private) {
+  const selected = tabs.getSelected()
+  if (!selected || tabs.get(selected).private) {
     // don't capture placeholders for private tabs
     return
   }
@@ -47,6 +48,9 @@ function onPageURLChange (tab, url) {
 // called whenever a navigation finishes
 function onNavigate (tabId, url, isInPlace, isMainFrame, frameProcessId, frameRoutingId) {
   if (isMainFrame) {
+    if (!isInPlace && tabs.get(tabId).url !== url) {
+      tabs.update(tabId, { themeColor: null, backgroundColor: null })
+    }
     onPageURLChange(tabId, url)
   }
 }
@@ -108,8 +112,8 @@ const webviews = {
   },
   events: [],
   IPCEvents: [],
-  hasViewForTab: function(tabId) {
-    return tabId && tasks.getTaskContainingTab(tabId) && tasks.getTaskContainingTab(tabId).tabs.get(tabId).hasWebContents
+  hasViewForTab: function (tabId) {
+    return !!(tabId && tabs.get(tabId)?.hasWebContents)
   },
   bindEvent: function (event, fn) {
     webviews.events.push({
@@ -165,12 +169,13 @@ const webviews = {
       }
 
       const viewMargins = webviews.viewMargins
+      const top = navbarHeight + Math.round(viewMargins[0])
 
-      let position = {
-        x: 0 + Math.round(viewMargins[3]),
-        y: 0 + Math.round(viewMargins[0]) + navbarHeight,
+      const position = {
+        x: Math.round(viewMargins[3]),
+        y: top,
         width: window.innerWidth - Math.round(viewMargins[1] + viewMargins[3]),
-        height: window.innerHeight - Math.round(viewMargins[0] + viewMargins[2]) - navbarHeight
+        height: Math.max(0, window.innerHeight - top - Math.round(viewMargins[2]))
       }
 
       return position
@@ -213,7 +218,7 @@ const webviews = {
       }
     }
 
-    tasks.getTaskContainingTab(tabId).tabs.update(tabId, {
+    tabs.update(tabId, {
       hasWebContents: true
     })
   },
@@ -243,16 +248,12 @@ const webviews = {
   update: function (id, url) {
     ipc.send('loadURLInView', { id: id, url: urlParser.parse(url) })
   },
-  destroy: function (id) {
+  destroy: function (id, { moved = false } = {}) {
     webviews.emitEvent('view-hidden', id)
-
-    if (webviews.hasViewForTab(id)) {
-      tasks.getTaskContainingTab(id).tabs.update(id, {
-        hasWebContents: false
-      })
+    tabs.update(id, { hasWebContents: false })
+    if (!moved) {
+      ipc.send('destroyView', id)
     }
-    //we may be destroying a view for which the tab object no longer exists, so this message should be sent unconditionally
-    ipc.send('destroyView', id)
 
     delete webviews.viewFullscreenMap[id]
     if (webviews.selectedId === id) {
@@ -266,8 +267,8 @@ const webviews = {
     if (webviews.placeholderRequests.length >= 1) {
       // create a new placeholder
 
-      var associatedTab = tasks.getTaskContainingTab(webviews.selectedId).tabs.get(webviews.selectedId)
-      var img = associatedTab.previewImage
+      var associatedTab = webviews.selectedId && tabs.get(webviews.selectedId)
+      var img = associatedTab?.previewImage
       if (img) {
         placeholderImg.src = img
         placeholderImg.hidden = false
@@ -286,7 +287,7 @@ const webviews = {
       }
     }, 0)
   },
-  hidePlaceholder: function (reason) {
+  hidePlaceholder: function (reason, { focus = true } = {}) {
     if (webviews.placeholderRequests.includes(reason)) {
       webviews.placeholderRequests.splice(webviews.placeholderRequests.indexOf(reason), 1)
     }
@@ -297,7 +298,7 @@ const webviews = {
         ipc.send('setView', {
           id: webviews.selectedId,
           bounds: webviews.getViewBounds(),
-          focus: true
+          focus
         })
         webviews.emitEvent('view-shown', webviews.selectedId)
       }
@@ -464,16 +465,10 @@ webviews.bindIPC('setSetting', function (tabId, args) {
 })
 
 settings.listen(function () {
-  tasks.forEach(function (task) {
-    task.tabs.forEach(function (tab) {
-      if (tab.url.startsWith('min://')) {
-        try {
-          webviews.callAsync(tab.id, 'send', ['receiveSettingsData', settings.list])
-        } catch (e) {
-          // webview might not actually exist
-        }
-      }
-    })
+  tabs.forEach(function (tab) {
+    if (tab.hasWebContents && urlParser.isInternalURL(tab.url)) {
+      webviews.callAsync(tab.id, 'send', ['receiveSettingsData', settings.list])
+    }
   })
 })
 

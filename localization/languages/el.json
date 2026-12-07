@@ -79,7 +79,7 @@
       "taskDeleteWarning": {
         "unsafeHTML": "Η εργασία διαγράφηκε. <a>Αναίρεση?</a>"
       },
-      "tasksSearchTabs": "Αναζήτηση καρτέλας",
+      "tabSearchLabel": "Αναζήτηση καρτέλας",
       "returnToTask": "Επιστροφή στην προηγούμενη εργασία",
       "taskDescriptionTwo": "%t και %t", //used to describe a task that has two tabs, %t is replaced with the tab titles
       "taskDescriptionThree": "%t, %t, και %n περισσότερα", //used to describe a task that has three or more tabs

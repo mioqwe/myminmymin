@@ -10,7 +10,6 @@
     "globals": [
       "l",
       "tabs",
-      "tasks",
       "globalArgs",
       "platformType",
       "throttle",
@@ -43,7 +42,6 @@
     "punycode": "^2.3.1",
     "quick-score": "^0.2.0",
     "regedit": "^3.0.3",
-    "sortablejs": "^1.15.1",
     "stemmer": "^1.0.5",
     "write-file-atomic": "^6.0.0"
   },

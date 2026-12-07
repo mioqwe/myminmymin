@@ -65,6 +65,17 @@ body.windows:not(.separate-titlebar) {
   display: none;
 }
 
+/* Caption controls sit outside the navbar, but use the same end color. */
+.windows-caption-buttons,
+#linux-control-buttons {
+  color: var(--theme-foreground-color);
+}
+
+body:not(.is-edit-mode) .windows-caption-buttons,
+body:not(.is-edit-mode) #linux-control-buttons {
+  color: var(--tab-edge-right-foreground, var(--theme-foreground-color));
+}
+
 body.windows:not(.separate-titlebar) .windows-caption-buttons {
   display: flex;
   position: absolute;
@@ -76,15 +87,11 @@ body.windows:not(.separate-titlebar) .windows-caption-buttons {
 .windows-caption-buttons .element {
   line-height: 36px;
   width: 36px;
-  stroke: #000;
+  stroke: currentColor;
   padding: 0 5px;
   box-sizing: content-box;
   fill: transparent;
   text-align: center;
-}
-
-body:not(.task-overlay-is-shown).dark-theme .windows-caption-buttons .element {
-  stroke: #fff;
 }
 
 .windows-caption-buttons .element > svg {
@@ -131,14 +138,6 @@ body.linux:not(.separate-titlebar) #linux-control-buttons {
   right: 9px;
   z-index: 9;
   width: 76px;
-}
-
-body.task-overlay-is-shown #linux-control-buttons {
-  color: black !important;
-}
-
-body.dark-mode.task-overlay-is-shown #linux-control-buttons {
-  color: white !important;
 }
 
 #linux-control-buttons .button-background {

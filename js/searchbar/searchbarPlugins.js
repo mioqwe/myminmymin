@@ -5,6 +5,7 @@ var urlParser = require('util/urlParser.js')
 var plugins = [] // format is {name, container, trigger, showResults}
 var results = {} // format is {pluginName: [results]}
 var URLOpener
+var scope = null
 var URLHandlers = [] // format is {trigger, action}
 
 var topAnswer = {
@@ -155,10 +156,27 @@ const searchbarPlugins = {
     results[name] = []
   },
 
+  setScope: function (pluginName) {
+    if (scope === pluginName) {
+      return
+    }
+
+    scope = pluginName
+    searchbarPlugins.clearAll()
+    // Other plugins may still have pending results from before the scope changed.
+    searchbarPlugins.topAnswerArea.hidden = !!scope
+    plugins.forEach(plugin => {
+      plugin.container.hidden = !!scope && plugin.name !== scope
+    })
+  },
+
   run: function (text, input, inputFlags) {
     for (var i = 0; i < plugins.length; i++) {
+      if (scope && plugins[i].name !== scope) {
+        continue
+      }
       try {
-        if (plugins[i].showResults && (!plugins[i].trigger || plugins[i].trigger(text))) {
+        if (plugins[i].showResults && (!plugins[i].trigger || plugins[i].trigger(text, input))) {
           plugins[i].showResults(text, input, inputFlags)
         } else {
           searchbarPlugins.reset(plugins[i].name)

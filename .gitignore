@@ -1,9 +1,29 @@
-/node_modules
-/.vscode
-/.idea
-.npm
-dist
-main.build.js
-.DS_Store
+# Dependencies and locally generated lockfiles
+node_modules/
+.npm/
+.pnpm-store/
 package-lock.json
+pnpm-lock.yaml
 yarn.lock
+
+# Build output (including installers) and test output
+dist/
+main.build.js
+/coverage/
+*.lcov
+
+# Local caches, logs, and Electron test profiles
+/.cache/
+/.electron-cache/
+/.min-dev-profile/
+*.log
+*.dmp
+
+# Local environment and editor files
+.env
+.env.*
+!.env.example
+!.env.sample
+/.vscode/
+/.idea/
+.DS_Store

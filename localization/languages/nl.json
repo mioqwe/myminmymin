@@ -79,7 +79,7 @@
     "taskDeleteWarning": {
       "unsafeHTML": "Taak verwijderd. <a>Ongedaan maken?</a>"
     },
-    "tasksSearchTabs": "Zoek in tabbladen",
+    "tabSearchLabel": "Zoek in tabbladen",
     "returnToTask": "Ga terug naar de vorige taak",
     "taskDescriptionTwo": "%t en %t", //used to describe a task that has two tabs, %t is replaced with the tab titles
     "taskDescriptionThree": "%t, %t, en %n meer", //used to describe a task that has three or more tabs

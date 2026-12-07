@@ -1,8 +1,8 @@
 var urlParser = require('util/urlParser.js')
 
 function autocomplete(input, completions) {
-  // if there is text after the selection, we can never autocomplete
-  if (input.selectionEnd !== input.value.length) {
+  // Ignore pending address suggestions while the search bar is scoped to a plugin.
+  if (input.dataset.searchbarScope || input.selectionEnd !== input.value.length) {
     return {
       valid: false
     }

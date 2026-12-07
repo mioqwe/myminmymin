@@ -69,6 +69,7 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows', 'true')
 var userDataPath = app.getPath('userData')
 
 settings.initialize(userDataPath)
+const sessionStore = require('./js/util/sessionStore.js')({ app, settings, userDataPath, windows })
 
 if (settings.get('userSelectedLanguage')) {
   app.commandLine.appendSwitch('lang', settings.get('userSelectedLanguage'))
@@ -107,6 +108,9 @@ function sendIPCToWindow (window, action, data) {
     // immediately after a did-finish-load event, isLoading can still be true,
     // so wait a bit to confirm that the page is really loading
     setTimeout(function() {
+      if (window.isDestroyed()) {
+        return
+      }
       if (getWindowWebContents(window).isLoadingMainFrame()) {
         getWindowWebContents(window).once('did-finish-load', function () {
           getWindowWebContents(window).send(action, data || {})
@@ -224,14 +228,10 @@ function createWindowWithBounds (bounds, customArgs) {
         '--app-version=' + app.getVersion(),
         '--app-name=' + app.getName(),
         ...((isDevelopmentMode ? ['--development-mode'] : [])),
-        '--window-id=' + windows.nextId,
-        ...((windows.getAll().length === 0 ? ['--initial-window'] : [])),
-        ...(windows.hasEverCreatedWindow ? [] : ['--launch-window']),
-        ...(customArgs.initialTask ? ['--initial-task=' + customArgs.initialTask] : [])
+        '--window-id=' + windows.nextId
       ]
     }
   })
-  mainView.webContents.loadURL(browserPage)
 
   if (bounds.maximized) {
     newWin.maximize()
@@ -241,27 +241,85 @@ function createWindowWithBounds (bounds, customArgs) {
     })
   }
 
-  const winBounds = newWin.getContentBounds()
+  const chromeFrame = new electron.View()
+  chromeFrame.addChildView(mainView)
+  newWin.contentView.addChildView(chromeFrame)
 
-  mainView.setBounds({x: 0, y: 0, width: winBounds.width, height: winBounds.height})
-  newWin.contentView.addChildView(mainView)
-
-  // sometimes getContentBounds doesn't provide correct bounds until after the window has finished loading
-  mainView.webContents.once('did-finish-load', function () {
-    const winBounds = newWin.getContentBounds()
-    mainView.setBounds({x: 0, y: 0, width: winBounds.width, height: winBounds.height})
+  // Sometimes the actual content bounds are only available once Chromium loads.
+  mainView.webContents.once('did-finish-load', () => layoutBrowserChrome(newWin))
+  mainView.webContents.on('did-start-loading', function () {
+    const state = windows.getState(newWin)
+    if (state.tabSearchBottom) {
+      state.tabSearchBottom = 0
+      layoutBrowserChrome(newWin)
+    }
   })
 
   mainView.webContents.ipc.on('set-window-title', function(e, title) {
     newWin.title = title
   })
 
+  mainView.webContents.ipc.on('initial-window-tabs', function (e) {
+    e.returnValue = e.senderFrame?.url === browserPage && !e.senderFrame.parent ? windows.getState(newWin).tabSession : null
+  })
+
+  mainView.webContents.ipc.on('window-tab-state', function (e, tabSession) {
+    if (e.senderFrame?.url === browserPage && !e.senderFrame.parent) {
+      sessionStore.update(newWin, tabSession)
+    }
+  })
+
+  mainView.webContents.ipc.handle('move-tab-to-new-window', function (e, tab) {
+    if (e.senderFrame?.url !== browserPage || e.senderFrame.parent || isFocusMode || typeof tab?.id !== 'string') {
+      return false
+    }
+    if (!windows.getState(newWin).tabSession.tabs.some(entry => entry.id === tab.id) && viewStateMap[tab.id]?.ownerWindow !== newWin) {
+      return false
+    }
+
+    createWindow({
+      initialSession: { tabs: [{ ...tab, selected: true }] },
+      transferViewId: viewStateMap[tab.id]?.ownerWindow === newWin ? tab.id : undefined
+    })
+    return true
+  })
+
+  mainView.webContents.ipc.on('tab-search-overlay-bounds', function (e, bottom) {
+    if (e.senderFrame?.url === browserPage && !e.senderFrame.parent && Number.isFinite(bottom)) {
+      windows.getState(newWin).tabSearchBottom = Math.max(0, Math.ceil(bottom))
+      layoutBrowserChrome(newWin)
+    }
+  })
+
+  function getTabSearchTarget (e, windowId, tabId) {
+    if (e.senderFrame?.url !== browserPage || e.senderFrame.parent || isFocusMode || typeof tabId !== 'string') {
+      return null
+    }
+    return windows.openWindows.find(w => w.id === windowId && w.win !== newWin && !w.closed && w.state.searchTabs?.some(tab => tab.id === tabId))
+  }
+
+  mainView.webContents.ipc.on('close-tab-in-window', function (e, windowId, tabId) {
+    const target = getTabSearchTarget(e, windowId, tabId)
+    if (target) {
+      sendIPCToWindow(target.win, 'close-tab-from-search', tabId)
+    }
+  })
+
+  mainView.webContents.ipc.on('switch-to-tab-in-window', function (e, windowId, tabId) {
+    const target = getTabSearchTarget(e, windowId, tabId)
+    if (!target) {
+      return
+    }
+    if (target.win.isMinimized()) {
+      target.win.restore()
+    }
+    target.win.focus()
+    sendIPCToWindow(target.win, 'select-tab-from-search', tabId)
+  })
+
   newWin.on('resize', function () {
     // The result of getContentBounds doesn't update until the next tick
-    setTimeout(function () {
-      const winBounds = newWin.getContentBounds()
-      mainView.setBounds({x: 0, y: 0, width: winBounds.width, height: winBounds.height})
-    }, 0)
+    setTimeout(() => layoutBrowserChrome(newWin), 0)
   })
 
   newWin.on('close', function () {
@@ -352,7 +410,13 @@ function createWindowWithBounds (bounds, customArgs) {
 
   newWin.setTouchBar(buildTouchBar())
 
-  windows.addWindow(newWin)
+  windows.addWindow(newWin, mainView, chromeFrame, customArgs.initialSession)
+  layoutBrowserChrome(newWin)
+  if (customArgs.transferViewId) {
+    transferViewToWindow(customArgs.transferViewId, newWin)
+    windows.getState(newWin).tabSession.transferViewId = customArgs.transferViewId
+  }
+  mainView.webContents.loadURL(browserPage)
 
   return newWin
 }
@@ -371,9 +435,12 @@ app.on('ready', function () {
 
   registerBundleProtocol(session.defaultSession)
 
-  const newWin = createWindow()
+  const sessions = sessionStore.restore()
+  // Create the most recently used window last so it opens in front.
+  const restoredWindows = sessions.reverse().map(initialSession => createWindow({ initialSession }))
+  const newWin = restoredWindows.pop() || createWindow()
 
-  getWindowWebContents(newWin).on('did-finish-load', function () {
+  getWindowWebContents(newWin).once('did-finish-load', function () {
     // if a URL was passed as a command line argument (probably because Min is set as the default browser on Linux), open it.
     handleCommandLineArguments(process.argv)
 
@@ -435,8 +502,8 @@ app.on('activate', function (/* e, hasVisibleWindows */) {
   }
 })
 
-ipc.on('focusMainWebContents', function () {
-  getWindowWebContents(windows.getCurrent()).focus()
+ipc.on('focusMainWebContents', function (e) {
+  windows.windowFromContents(e.sender)?.browserContents.focus()
 })
 
 ipc.on('showSecondaryMenu', function (event, data) {
@@ -459,33 +526,6 @@ ipc.on('handoffUpdate', function(e, data) {
 
 ipc.on('quit', function () {
   app.quit()
-})
-
-ipc.on('tab-state-change', function(e, events) {
-  const sourceWindowId = windows.windowFromContents(e.sender)?.id
-  if (!sourceWindowId) {
-    console.warn('warning: received tab state update from window after destruction, ignoring')
-    return
-  }
-  windows.getAll().forEach(function(window) {
-    if (getWindowWebContents(window).id !== e.sender.id) {
-      getWindowWebContents(window).send('tab-state-change-receive', {
-        sourceWindowId,
-        events
-      })
-    }
-  })
-})
-
-ipc.on('request-tab-state', function(e) {
-  const otherWindow = windows.getAll().find(w => getWindowWebContents(w).id !== e.sender.id)
-  if (!otherWindow) {
-    throw new Error('secondary window doesn\'t exist as source for tab state')
-  }
-  ipc.once('return-tab-state', function(e2, data) {
-    e.returnValue = data
-  })
-  getWindowWebContents(otherWindow).send('read-tab-state')
 })
 
 /* places service */
@@ -524,7 +564,26 @@ ipc.on('places-connect', function (e) {
 })
 
 function getWindowWebContents (win) {
-  return win.getContentView().children[0].webContents
+  return windows.getState(win).chromeView.webContents
+}
+
+function layoutBrowserChrome (win) {
+  if (win.isDestroyed()) return
+
+  const { chromeView, chromeFrame, tabSearchBottom } = windows.getState(win)
+  const { width, height } = win.getContentBounds()
+  const bounds = { x: 0, y: 0, width, height }
+  const children = win.contentView.children
+  const overlay = tabSearchBottom > 0 && children.length > 1
+
+  // Clip and raise the chrome, not the page. The chrome renderer still sees the
+  // full window, so layout and keyboard navigation don't depend on the clip.
+  chromeFrame.setBounds({ ...bounds, height: overlay ? Math.min(height, tabSearchBottom) : height })
+  chromeView.setBounds(bounds)
+  const index = overlay ? children.length - 1 : 0
+  if (children[index] !== chromeFrame) {
+    win.contentView.addChildView(chromeFrame, index)
+  }
 }
 
 /* translate service */

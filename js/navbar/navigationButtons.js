@@ -55,7 +55,7 @@ var navigationButtons = {
       navigationButtons.tabsList.classList.remove('disable-scroll')
     })
 
-    tasks.on('tab-selected', this.update)
+    tabs.on('tab-selected', this.update)
     webviews.bindEvent('did-navigate', this.update)
     webviews.bindEvent('did-navigate-in-page', this.update)
   }

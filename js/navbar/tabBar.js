@@ -9,6 +9,7 @@ const settings = require('util/settings/settings.js')
 const urlParser = require('util/urlParser.js')
 
 const tabEditor = require('navbar/tabEditor.js')
+const tabColor = require('navbar/tabColor.js')
 const progressBar = require('navbar/progressBar.js')
 const permissionRequests = require('navbar/permissionRequests.js')
 
@@ -138,6 +139,10 @@ const tabBar = {
   },
   updateTab: function (tabId, tabEl = tabBar.getTab(tabId)) {
     var tabData = tabs.get(tabId)
+    if (!tabEl || !tabData) {
+      return
+    }
+    tabColor.applyTabColor(tabEl, tabData)
 
     // update tab title
     var tabTitle
@@ -223,8 +228,6 @@ const tabBar = {
   removeTab: function (tabId) {
     var tabEl = tabBar.getTab(tabId)
     if (tabEl) {
-      // The tab does not have a corresponding .tab-item element.
-      // This happens when destroying tabs from other task where this .tab-item is not present
       tabBar.containerInner.removeChild(tabEl)
       delete tabBar.tabElementMap[tabId]
       tabBar.handleSizeChange()
@@ -289,7 +292,12 @@ webviews.bindEvent('did-stop-loading', function (tabId) {
   tabBar.updateTab(tabId)
 })
 
-tasks.on('tab-updated', function (id, key) {
+tabs.on('tab-updated', function (id, key) {
+  if ((key === 'themeColor' || key === 'backgroundColor') && tabBar.getTab(id)) {
+    tabColor.applyTabColor(tabBar.getTab(id), tabs.get(id))
+    return
+  }
+
   var updateKeys = ['title', 'secure', 'url', 'muted', 'hasAudio']
   if (updateKeys.includes(key)) {
     tabBar.updateTab(id)

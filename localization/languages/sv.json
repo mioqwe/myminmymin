@@ -79,7 +79,7 @@
     "taskDeleteWarning": {
       "unsafeHTML": "Uppgift raderad. <a>Ångra?</a>"
     },
-    "tasksSearchTabs": "Sök flikar",
+    "tabSearchLabel": "Sök flikar",
     "returnToTask": "Återgå till föregående uppgift",
     "taskDescriptionTwo": "%t och %t", //used to describe a task that has two tabs, %t is replaced with the tab titles
     "taskDescriptionThree": "%t, %t, och %n mer", //used to describe a task that has three or more tabs

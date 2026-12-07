@@ -243,18 +243,6 @@ startupSettingInput.addEventListener('change', function() {
   settings.set('startupTabOption', parseInt(this.value))
 })
 
-/* new window settings */
-
-var newWindowSettingInput = document.getElementById('new-window-options')
-
-settings.get('newWindowOption', function(value = 1) {
-  newWindowSettingInput.value = value
-})
-
-newWindowSettingInput.addEventListener('change', function() {
-  settings.set('newWindowOption', parseInt(this.value))
-})
-
 /* userscripts setting */
 
 settings.get('userscriptsEnabled', function (value) {
@@ -471,7 +459,7 @@ function createKeyMapListItem (action, keyMap) {
   var li = document.createElement('li')
   var label = document.createElement('label')
   var input = document.createElement('input')
-  label.innerText = formatCamelCase(action)
+  label.innerText = action === 'searchTabs' ? l('tabSearchLabel') : formatCamelCase(action)
   label.htmlFor = action
 
   input.type = 'text'

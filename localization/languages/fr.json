@@ -79,7 +79,7 @@
     "taskDeleteWarning": {
       "unsafeHTML": "Tâche supprimée. <a>Annuler ?</a>"
     },
-    "tasksSearchTabs": "Rechercher dans les onglets", 
+    "tabSearchLabel": "Rechercher dans les onglets",
     "returnToTask": "Revenir à la tâche précédente",
     "taskDescriptionTwo": "%t et %t",
     "taskDescriptionThree": "%t, %t, et %n",

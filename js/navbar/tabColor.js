@@ -1,8 +1,6 @@
 var webviews = require('webviews.js')
 var settings = require('util/settings/settings.js')
 
-const colorExtractorImage = document.createElement('img')
-colorExtractorImage.crossOrigin = 'anonymous'
 const colorExtractorCanvas = document.createElement('canvas')
 const colorExtractorContext = colorExtractorCanvas.getContext('2d')
 
@@ -27,14 +25,15 @@ setInterval(function () {
 }, 5 * 60 * 1000)
 
 function getColorFromImage (image) {
-  const w = colorExtractorImage.width
-  const h = colorExtractorImage.height
+  const scale = Math.min(1, 64 / Math.max(image.naturalWidth, image.naturalHeight))
+  const w = Math.max(1, Math.round(image.naturalWidth * scale))
+  const h = Math.max(1, Math.round(image.naturalHeight * scale))
   colorExtractorCanvas.width = w
   colorExtractorCanvas.height = h
 
   const offset = Math.max(1, Math.round(0.00032 * w * h))
 
-  colorExtractorContext.drawImage(colorExtractorImage, 0, 0, w, h)
+  colorExtractorContext.drawImage(image, 0, 0, w, h)
 
   const data = colorExtractorContext.getImageData(0, 0, w, h).data
 
@@ -43,6 +42,9 @@ function getColorFromImage (image) {
   let d, add, sum
 
   for (let i = 0; i < data.length; i += 4 * offset) {
+    if (data[i + 3] < 128) {
+      continue
+    }
     d = Math.round(data[i] / 5) * 5 + ',' + Math.round(data[i + 1] / 5) * 5 + ',' + Math.round(data[i + 2] / 5) * 5
 
     add = 1
@@ -82,13 +84,7 @@ function getColorFromImage (image) {
     }
   }
 
-  const res = largestPixelSet.split(',')
-
-  for (let i = 0; i < res.length; i++) {
-    res[i] = parseInt(res[i])
-  }
-
-  return res
+  return largestPixelSet ? largestPixelSet.split(',').map(Number) : null
 }
 
 function getColorFromString (str) {
@@ -148,9 +144,33 @@ function adjustColorForTheme (color) {
   ]
 }
 
-// https://stackoverflow.com/a/596243
-function getLuminance (c) {
-  return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+function createSiteColor (rgb) {
+  const adjusted = adjustColorForTheme(rgb)
+  return {
+    rgb,
+    color: getRGBString(adjusted),
+    textColor: getTextColor(adjusted),
+    isLowContrast: isLowContrast(adjusted)
+  }
+}
+
+function getPalette (tab, useSiteTheme) {
+  if (tab?.private) {
+    return { color: defaultColors.private[0], textColor: defaultColors.private[1] }
+  }
+
+  if (useSiteTheme) {
+    const siteColor = tab?.themeColor || tab?.backgroundColor
+    if (siteColor?.rgb) {
+      return createSiteColor(siteColor.rgb)
+    }
+    if (siteColor?.color) {
+      return siteColor
+    }
+  }
+
+  const [color, textColor] = window.isDarkMode ? defaultColors.darkMode : defaultColors.lightMode
+  return { color, textColor }
 }
 
 function setColor (bg, fg, isLowContrast) {
@@ -180,135 +200,139 @@ function setColor (bg, fg, isLowContrast) {
   }
 }
 
+const pendingFavicons = new Map()
+const tabStrip = document.getElementById('tabs-inner')
+let edgeUpdatePending = false
+
+function updateEdgeColors () {
+  const bounds = tabStrip.getBoundingClientRect()
+  let left
+  let right
+  if (tabColor.useSiteTheme && bounds.width > 0) {
+    // Use the physical ends of the visible strip, including partially scrolled tabs.
+    for (const element of tabStrip.children) {
+      const rect = element.getBoundingClientRect()
+      if (Math.min(rect.right, bounds.right) - Math.max(rect.left, bounds.left) < 1) continue
+      if (!left || rect.left < left.rect.left) left = { element, rect }
+      if (!right || rect.right > right.rect.right) right = { element, rect }
+    }
+  }
+
+  const style = document.body.style
+  const navbarLeft = tabStrip.closest('#navbar').getBoundingClientRect().left
+  style.setProperty('--tab-strip-left', (bounds.left - navbarLeft) + 'px')
+  style.setProperty('--tab-strip-right', (bounds.right - navbarLeft) + 'px')
+  for (const [side, edge] of [['left', left], ['right', right]]) {
+    for (const part of ['background', 'foreground']) {
+      const property = '--tab-edge-' + side + '-' + part
+      const color = edge?.element.style.getPropertyValue('--site-tab-' + part)
+      if (color) style.setProperty(property, color)
+      else style.removeProperty(property)
+    }
+  }
+}
+
 const tabColor = {
   useSiteTheme: true,
   initialize: function () {
     webviews.bindEvent('page-favicon-updated', function (tabId, favicons) {
-      tabColor.updateFromImage(favicons, tabId, function () {
-        if (tabId === tabs.getSelected()) {
-          tabColor.updateColors()
-        }
-      })
+      if (!tabs.get(tabId)?.private && favicons.length) {
+        tabColor.updateFromImage(favicons[0], tabId)
+      }
     })
 
     webviews.bindEvent('did-change-theme-color', function (tabId, color) {
-      tabColor.updateFromThemeColor(color, tabId)
-      if (tabId === tabs.getSelected()) {
+      tabs.update(tabId, { themeColor: color ? createSiteColor(getColorFromString(color)) : null })
+    })
+
+    webviews.bindEvent('did-start-navigation', function (tabId, url, isInPlace, isMainFrame) {
+      if (isMainFrame && !isInPlace) {
+        pendingFavicons.delete(tabId)
+      }
+    })
+
+    window.addEventListener('themechange', tabColor.updateAllColors)
+
+    settings.listen('siteTheme', function (value) {
+      tabColor.useSiteTheme = value !== false
+      tabColor.updateAllColors()
+    })
+
+    tabStrip.addEventListener('scroll', tabColor.scheduleEdgeColors, { passive: true })
+    new window.ResizeObserver(tabColor.scheduleEdgeColors).observe(tabStrip)
+    tabs.on('tab-added', tabColor.scheduleEdgeColors)
+    tabs.on('tab-splice', tabColor.scheduleEdgeColors)
+    tabs.on('tab-selected', function () {
+      tabColor.updateColors()
+      tabColor.scheduleEdgeColors()
+    })
+    tabs.on('tab-updated', function (id, key) {
+      if (id === tabs.getSelected() && (key === 'themeColor' || key === 'backgroundColor')) {
         tabColor.updateColors()
       }
     })
-
-    /*
-    Reset the icon color when the page changes, so that if the new page has no icon it won't inherit the old one
-    But don't actually render anything here because the new icon won't have been received yet
-    and we want to go from old color > new color, rather than old color > default > new color
-     */
-    webviews.bindEvent('did-start-navigation', function (tabId, url, isInPlace, isMainFrame, frameProcessId, frameRoutingId) {
-      if (isMainFrame) {
-        tabs.update(tabId, {
-          backgroundColor: null,
-          favicon: null
-        })
-      }
-    })
-
-    /*
-    Always rerender once the page has finished loading
-    this is needed to go back to default colors in case this page doesn't specify one
-     */
-    webviews.bindEvent('did-finish-load', function (tabId) {
-      tabColor.updateColors()
-    })
-
-    // theme changes can affect the tab colors
-    window.addEventListener('themechange', function (e) {
-      tabColor.updateColors()
-    })
-
-    settings.listen('siteTheme', function (value) {
-      if (value !== undefined) {
-        tabColor.useSiteTheme = value
-      }
-    })
-
-    tasks.on('tab-selected', this.updateColors)
-  },
-  updateFromThemeColor: function (color, tabId) {
-    if (!color) {
-      tabs.update(tabId, {
-        themeColor: null
-      })
-      return
-    }
-
-    const rgb = getColorFromString(color)
-    const rgbAdjusted = adjustColorForTheme(rgb)
-
-    tabs.update(tabId, {
-      themeColor: {
-        color: getRGBString(rgbAdjusted),
-        textColor: getTextColor(rgbAdjusted),
-        isLowContrast: isLowContrast(rgbAdjusted)
-      }
+    tabs.on('tab-destroyed', function (id) {
+      pendingFavicons.delete(id)
+      tabColor.scheduleEdgeColors()
     })
   },
-  updateFromImage: function (favicons, tabId, callback) {
-    // private tabs always use a special color, we don't need to get the icon
-    if (tabs.get(tabId).private === true) {
-      return
-    }
+  updateFromImage: function (favicon, tabId) {
+    const image = document.createElement('img')
+    image.crossOrigin = 'anonymous'
+    pendingFavicons.set(tabId, image)
 
     requestIdleCallback(function () {
-      colorExtractorImage.onload = function (e) {
-        const backgroundColor = getColorFromImage(colorExtractorImage)
-        const backgroundColorAdjusted = adjustColorForTheme(backgroundColor)
-
-        tabs.update(tabId, {
-          backgroundColor: {
-            color: getRGBString(backgroundColorAdjusted),
-            textColor: getTextColor(backgroundColorAdjusted),
-            isLowContrast: isLowContrast(backgroundColorAdjusted)
-          },
-          favicon: {
-            url: favicons[0],
-            luminance: getLuminance(backgroundColor)
-          }
-        })
-
-        if (callback) {
-          callback()
+      if (pendingFavicons.get(tabId) !== image) {
+        return
+      }
+      image.onload = function () {
+        if (pendingFavicons.get(tabId) !== image) {
+          return
+        }
+        pendingFavicons.delete(tabId)
+        const rgb = getColorFromImage(image)
+        tabs.update(tabId, { backgroundColor: rgb ? createSiteColor(rgb) : null })
+      }
+      image.onerror = function () {
+        if (pendingFavicons.get(tabId) === image) {
+          pendingFavicons.delete(tabId)
         }
       }
-      colorExtractorImage.src = favicons[0]
-    }, {
-      timeout: 1000
-    })
+      image.src = favicon
+    }, { timeout: 1000 })
+  },
+  scheduleEdgeColors: function () {
+    if (!edgeUpdatePending) {
+      edgeUpdatePending = true
+      requestAnimationFrame(function () {
+        edgeUpdatePending = false
+        updateEdgeColors()
+      })
+    }
+  },
+  applyTabColor: function (element, tab) {
+    element.classList.toggle('site-themed', tabColor.useSiteTheme)
+    if (tabColor.useSiteTheme) {
+      const palette = getPalette(tab, true)
+      element.style.setProperty('--site-tab-background', palette.color)
+      element.style.setProperty('--site-tab-foreground', palette.textColor)
+    } else {
+      element.style.removeProperty('--site-tab-background')
+      element.style.removeProperty('--site-tab-foreground')
+    }
+    tabColor.scheduleEdgeColors()
   },
   updateColors: function () {
-    const tab = tabs.get(tabs.getSelected())
-
-    // private tabs have their own color scheme
-    if (tab.private) {
-      return setColor(defaultColors.private[0], defaultColors.private[1])
-    }
-
-    if (tabColor.useSiteTheme) {
-      // use the theme color
-      if (tab.themeColor && tab.themeColor.color) {
-        return setColor(tab.themeColor.color, tab.themeColor.textColor, tab.themeColor.isLowContrast)
-      }
-
-      // use the colors extracted from the page icon
-      if (tab.backgroundColor && tab.backgroundColor.color) {
-        return setColor(tab.backgroundColor.color, tab.backgroundColor.textColor, tab.backgroundColor.isLowContrast)
-      }
-    }
-
-    // otherwise use the default colors
-    if (window.isDarkMode) {
-      return setColor(defaultColors.darkMode[0], defaultColors.darkMode[1])
-    }
-    return setColor(defaultColors.lightMode[0], defaultColors.lightMode[1])
+    const selected = tabs.getSelected()
+    const { color, textColor, isLowContrast } = getPalette(selected && tabs.get(selected), tabColor.useSiteTheme)
+    setColor(color, textColor, isLowContrast)
+  },
+  updateAllColors: function () {
+    tabColor.updateColors()
+    tabColor.scheduleEdgeColors()
+    document.querySelectorAll('#tabs-inner .tab-item').forEach(element => {
+      tabColor.applyTabColor(element, tabs.get(element.dataset.tab))
+    })
   }
 }
 

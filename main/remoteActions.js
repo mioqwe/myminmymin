@@ -16,7 +16,7 @@ function showFocusModeDialog1() {
     type: 'info',
     buttons: [l('closeDialog')],
     message: l('isFocusMode'),
-    detail: l('focusModeExplanation1') + ' ' + l('focusModeExplanation2')
+    detail: l('focusModeTabsExplanation') + ' ' + l('focusModeExplanation2')
   })
 }
 
@@ -105,10 +105,6 @@ ipc.handle('setFullScreen', function (e, fullScreen) {
 //workaround for https://github.com/electron/electron/issues/38540
 ipc.handle('showItemInFolder', function (e, path) {
   shell.showItemInFolder(path)
-})
-
-ipc.on('newWindow', function (e, customArgs) {
-  createWindow(customArgs)
 })
 
 ipc.handle('clipboardReadText', function() {

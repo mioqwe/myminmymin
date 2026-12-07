@@ -1,3 +1,4 @@
+const { ipcRenderer } = require('electron')
 var searchbar = require('searchbar/searchbar.js')
 var searchbarPlugins = require('searchbar/searchbarPlugins.js')
 var searchbarUtils = require('searchbar/searchbarUtils.js')
@@ -5,6 +6,8 @@ var searchbarAutocomplete = require('util/autocomplete.js')
 var urlParser = require('util/urlParser.js')
 var readerDecision = require('readerDecision.js')
 var browserUI = require('browserUI.js')
+const focusMode = require('focusMode.js')
+const windowSync = require('tabState/windowSync.js')
 
 var places = require('places/places.js')
 var searchEngine = require('util/searchEngine.js')
@@ -108,64 +111,37 @@ async function showSearchbarPlaceResults (text, input, inputFlags, pluginName = 
       data.secondaryText = searchbarUtils.getRealTitle(result.title)
     }
 
-    /* Alternative result format for switch-to-tab */
-
-    // click handler for switch-to-tab results
-    function onSwitchClick (task) {
-      // if we created a new tab but are switching away from it, destroy the current (empty) tab
-      var currentTabUrl = tabs.get(tabs.getSelected()).url
-      if (!currentTabUrl) {
-        browserUI.closeTab(tabs.getSelected())
-      }
-      if (task.id !== tasks.getSelected().id) {
-        browserUI.switchToTask(task.id)
-      }
-      browserUI.switchToTab(task.tabs.get().find(tab => urlParser.removeTextFragment(tab.url) === urlComparisonBase).id)
-    }
-
+    // Prefer a tab in this window before checking for matches in other windows.
     const urlComparisonBase = urlParser.removeTextFragment(url)
-    const matchingTasks = tasks.filter(task => task.tabs.get().some(tab => urlParser.removeTextFragment(tab.url) === urlComparisonBase)).sort((a, b) => {
-      return tasks.getLastActivity(b.id) - tasks.getLastActivity(a.id)
-    }).slice(0, 2)
+    const matchesURL = tab => urlParser.removeTextFragment(tab.url) === urlComparisonBase
+    const matchingTab = tabs.get().find(matchesURL)
+    const matchingWindow = !matchingTab && !focusMode.enabled() && windowSync.getOtherWindows().find(window => window.tabs.some(matchesURL))
+    const remoteTab = matchingWindow?.tabs.find(matchesURL)
+    if (((matchingTab && matchingTab.id !== tabs.getSelected()) || remoteTab) && !didAutocompleteResult) {
+      const switchToExistingTab = function () {
+        if (remoteTab) {
+          require('navbar/tabEditor.js').hide()
+          ipcRenderer.send('switch-to-tab-in-window', matchingWindow.id, remoteTab.id)
+        } else if (tabs.has(matchingTab.id)) {
+          browserUI.switchToTab(matchingTab.id)
+        }
+      }
 
-    if (matchingTasks.length > 0 && !didAutocompleteResult && urlComparisonBase !== tabs.get(tabs.getSelected()).url && url !== tabs.get(tabs.getSelected()).url) {
-      data.textActionButtons = []
-
-      const currentTaskMatch = matchingTasks.find(task => task.id === tasks.getSelected().id)
-
-      if (currentTaskMatch) {
-        data.textActionButtons.push({
+      data.textActionButtons = [
+        {
           icon: 'carbon:arrow-up-right',
           text: l('placesPluginSwitchToTab'),
+          default: true,
+          fn: switchToExistingTab
+        },
+        {
+          text: l('placesPluginOpenAgain'),
           fn: function (e) {
-            onSwitchClick(currentTaskMatch)
+            searchbar.openURL(url, e)
           }
-        })
-      }
-
-      data.textActionButtons.push({
-        text: l('placesPluginOpenAgain'),
-        fn: function (e) {
-          searchbar.openURL(url)
         }
-      })
-
-      matchingTasks.filter(task => task.id !== currentTaskMatch?.id).forEach(task => {
-        const taskName = (task.name ? '"' + task.name + '"' : l('defaultTaskName').replace('%n', tasks.getIndex(task.id) + 1))
-        data.textActionButtons.push({
-          icon: 'carbon:arrow-up-right',
-          text: (task.id === tasks.getSelected().id) ? l('placesPluginSwitchToTab') : l('placesPluginSwitchToTask').replace('%t', taskName),
-          fn: function (e) {
-            onSwitchClick(task)
-          }
-        })
-      })
-
-      data.textActionButtons[0].default = true
-
-      data.click = function (e) {
-        data.textActionButtons[0].fn(e)
-      }
+      ]
+      data.click = switchToExistingTab
     }
 
     // show a star for bookmarked items

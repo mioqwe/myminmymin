@@ -40,7 +40,7 @@ function getDefaultViewWebPreferences () {
   )
 }
 
-function createView (existingViewId, id, webPreferences, boundsString, events) {
+function createView (existingViewId, id, webPreferences, boundsString, events, ownerWindow) {
   if (viewStateMap[id]) {
     console.warn("Creating duplicate view")
   }
@@ -49,6 +49,7 @@ function createView (existingViewId, id, webPreferences, boundsString, events) {
 
   viewStateMap[id] = {
     loadedInitialURL: false,
+    ownerWindow,
     hasJS: viewPrefs.javascript // need this later to see if we should swap the view for a JS-enabled one
   }
 
@@ -68,7 +69,7 @@ function createView (existingViewId, id, webPreferences, boundsString, events) {
     view.webContents.on(event, function (e) {
       var args = Array.prototype.slice.call(arguments).slice(1)
 
-      const eventTarget = getWindowFromViewContents(view.webContents) || windows.getCurrent()
+      const eventTarget = getWindowFromViewContents(view.webContents)
 
       if (!eventTarget) {
         //this can happen during shutdown - windows can be destroyed before the corresponding views, and the view can emit an event during that time
@@ -81,6 +82,15 @@ function createView (existingViewId, id, webPreferences, boundsString, events) {
         args: args
       })
     })
+  })
+
+  view.webContents.on('before-mouse-event', function (event, mouse) {
+    if (mouse.type === 'mouseUp' && mouse.button === 'left') {
+      const win = getWindowFromViewContents(view.webContents)
+      if (win) {
+        getWindowWebContents(win).send('page-clicked', id)
+      }
+    }
   })
 
   view.webContents.on('select-bluetooth-device', function (event, deviceList, callback) {
@@ -103,13 +113,14 @@ function createView (existingViewId, id, webPreferences, boundsString, events) {
       (https://github.com/minbrowser/min/issues/1835)
     */
     if (details.url && details.url !== 'about:blank' && !details.features) {
-      const eventTarget = getWindowFromViewContents(view.webContents) || windows.getCurrent()
-
-      getWindowWebContents(eventTarget).send('view-event', {
-        tabId: id,
-        event: 'new-tab',
-        args: [details.url, !(details.disposition === 'background-tab')]
-      })
+      const eventTarget = getWindowFromViewContents(view.webContents)
+      if (eventTarget) {
+        getWindowWebContents(eventTarget).send('view-event', {
+          tabId: id,
+          event: 'new-tab',
+          args: [details.url, !(details.disposition === 'background-tab')]
+        })
+      }
       return {
         action: 'deny'
       }
@@ -123,13 +134,14 @@ function createView (existingViewId, id, webPreferences, boundsString, events) {
         var popupId = Math.random().toString()
         temporaryPopupViews[popupId] = view
 
-        const eventTarget = getWindowFromViewContents(view.webContents) || windows.getCurrent()
-
-        getWindowWebContents(eventTarget).send('view-event', {
-          tabId: id,
-          event: 'did-create-popup',
-          args: [popupId, details.url]
-        })
+        const eventTarget = getWindowFromViewContents(view.webContents)
+        if (eventTarget) {
+          getWindowWebContents(eventTarget).send('view-event', {
+            tabId: id,
+            event: 'did-create-popup',
+            args: [popupId, details.url]
+          })
+        }
 
         return view.webContents
       }
@@ -146,7 +158,7 @@ function createView (existingViewId, id, webPreferences, boundsString, events) {
       return
     }
 
-    const eventTarget = getWindowFromViewContents(view.webContents) || windows.getCurrent()
+    const eventTarget = getWindowFromViewContents(view.webContents)
 
     if (!eventTarget) {
       //this can happen during shutdown - windows can be destroyed before the corresponding views, and the view can emit an event during that time
@@ -230,13 +242,17 @@ function createView (existingViewId, id, webPreferences, boundsString, events) {
       const shouldHaveJS = (!(settings.get('filtering')?.contentTypes?.includes('script'))) || event.url.startsWith('min://')
       if (hasJS !== shouldHaveJS) {
         setTimeout(function () {
+          if (viewMap[id] !== view) {
+            return
+          }
           view.webContents.stop()
           const currentWindow = getWindowFromViewContents(view.webContents)
+          const wasSelected = currentWindow && windows.getState(currentWindow).selectedView === id
           destroyView(id)
-          const newView = createView(existingViewId, id, Object.assign({}, webPreferences, { javascript: shouldHaveJS }), boundsString, events)
+          createView(undefined, id, Object.assign({}, webPreferences, { javascript: shouldHaveJS }), boundsString, events, currentWindow)
           loadURLInView(id, event.url, currentWindow)
 
-          if (currentWindow) {
+          if (wasSelected) {
             setView(id, getWindowWebContents(currentWindow))
             focusView(id)
           }
@@ -259,14 +275,34 @@ function destroyView (id) {
 
   windows.getAll().forEach(function (window) {
     if (windows.getState(window).selectedView === id) {
-      window.getContentView().removeChildView(viewMap[id])
+      window.contentView.removeChildView(viewMap[id])
       windows.getState(window).selectedView = null
+      layoutBrowserChrome(window)
     }
   })
   viewMap[id].webContents.destroy()
 
   delete viewMap[id]
   delete viewStateMap[id]
+}
+
+// Called by the window registry when a native window closes.
+function destroyViewsForWindow (win) {
+  Object.keys(viewStateMap).forEach(id => {
+    if (viewStateMap[id].ownerWindow === win) {
+      destroyView(id)
+    }
+  })
+}
+
+function transferViewToWindow (id, newWindow) {
+  const oldWindow = viewStateMap[id].ownerWindow
+  if (windows.getState(oldWindow).selectedView === id) {
+    oldWindow.contentView.removeChildView(viewMap[id])
+    windows.getState(oldWindow).selectedView = null
+    layoutBrowserChrome(oldWindow)
+  }
+  viewStateMap[id].ownerWindow = newWindow
 }
 
 function destroyAllViews () {
@@ -276,19 +312,21 @@ function destroyAllViews () {
 }
 
 function setView (id, senderContents) {
-  const win = windows.windowFromContents(senderContents).win
+  const win = windows.windowFromContents(senderContents)?.win
+  if (!win || viewStateMap[id]?.ownerWindow !== win) {
+    return
+  }
 
-  // changing views can cause flickering, so we only want to call it if the view is actually changing
-  // see https://github.com/minbrowser/min/issues/1966
-  if (windows.getState(win).selectedView !== viewMap[id]) {
-    //remove all prior views
-    win.getContentView().children.slice(1).forEach(child => win.getContentView().removeChildView(child))
+  const state = windows.getState(win)
+  // Changing views can cause flickering, so only change the view if necessary.
+  if (state.selectedView !== id) {
+    const previousView = viewMap[state.selectedView]
+    if (previousView) win.contentView.removeChildView(previousView)
+    state.selectedView = id
     if (viewStateMap[id].loadedInitialURL) {
-      win.getContentView().addChildView(viewMap[id])
-    } else {
-      win.getContentView().removeChildView(viewMap[id])
+      win.contentView.addChildView(viewMap[id])
     }
-    windows.getState(win).selectedView = id
+    layoutBrowserChrome(win)
   }
 }
 
@@ -311,11 +349,15 @@ function focusView (id) {
 }
 
 function hideCurrentView (senderContents) {
-  const win = windows.windowFromContents(senderContents).win
+  const win = windows.windowFromContents(senderContents)?.win
+  if (!win) {
+    return
+  }
   const currentId = windows.getState(win).selectedView
   if (currentId) {
-    win.getContentView().removeChildView(viewMap[currentId])
+    win.contentView.removeChildView(viewMap[currentId])
     windows.getState(win).selectedView = null
+    layoutBrowserChrome(win)
     if (win.isFocused()) {
       getWindowWebContents(win).focus()
     }
@@ -335,16 +377,25 @@ function getTabIDFromWebContents (contents) {
 }
 
 function getWindowFromViewContents (webContents) {
-  const viewId = Object.keys(viewMap).find(id => viewMap[id].webContents === webContents)
-  return windows.getAll().find(win => windows.getState(win).selectedView === viewId)
+  if (!webContents) {
+    return null
+  }
+  const owner = viewStateMap[getTabIDFromWebContents(webContents)]?.ownerWindow
+  return owner && !owner.isDestroyed() ? owner : null
 }
 
 ipc.on('createView', function (e, args) {
-  createView(args.existingViewId, args.id, args.webPreferences, args.boundsString, args.events)
+  const owner = windows.windowFromContents(e.sender)?.win
+  if (owner) {
+    createView(args.existingViewId, args.id, args.webPreferences, args.boundsString, args.events, owner)
+  }
 })
 
 ipc.on('destroyView', function (e, id) {
-  destroyView(id)
+  const owner = windows.windowFromContents(e.sender)?.win
+  if (owner && viewStateMap[id]?.ownerWindow === owner) {
+    destroyView(id)
+  }
 })
 
 ipc.on('destroyAllViews', function () {
@@ -354,7 +405,7 @@ ipc.on('destroyAllViews', function () {
 ipc.on('setView', function (e, args) {
   setView(args.id, e.sender)
   setBounds(args.id, args.bounds)
-  if (args.focus && BrowserWindow.fromWebContents(e.sender) && BrowserWindow.fromWebContents(e.sender).isFocused()) {
+  if (args.focus && windows.windowFromContents(e.sender)?.win.isFocused()) {
     const couldFocus = focusView(args.id)
     if (!couldFocus) {
       e.sender.focus()
@@ -378,12 +429,14 @@ function loadURLInView (id, url, win) {
   // wait until the first URL is loaded to set the background color so that new tabs can use a custom background
   if (!viewStateMap[id].loadedInitialURL) {
     // Give the site a chance to display something before setting the background, in case it has its own dark theme
-    viewMap[id].webContents.once('dom-ready', function() {
-      viewMap[id].setBackgroundColor('#fff')
+    const view = viewMap[id]
+    view.webContents.once('dom-ready', function () {
+      view.setBackgroundColor('#fff')
     })
     // If the view has no URL, it won't be attached yet
     if (win && id === windows.getState(win).selectedView) {
-      win.getContentView().addChildView(viewMap[id])
+      win.contentView.addChildView(viewMap[id])
+      layoutBrowserChrome(win)
     }
   }
   viewMap[id].webContents.loadURL(url)
@@ -392,7 +445,9 @@ function loadURLInView (id, url, win) {
 
 ipc.on('loadURLInView', function (e, args) {
   const win = windows.windowFromContents(e.sender)?.win
-  loadURLInView(args.id, args.url, win)
+  if (win && viewStateMap[args.id]?.ownerWindow === win) {
+    loadURLInView(args.id, args.url, win)
+  }
 })
 
 ipc.on('callViewMethod', function (e, data) {

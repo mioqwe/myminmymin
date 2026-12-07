@@ -1,43 +1,30 @@
-const fs = require('fs')
 const path = require('path')
-const { execSync } = require('child_process')
-const archiver = require('archiver')
-const builder = require('electron-builder')
-const Arch = builder.Arch
+const { execFileSync } = require('child_process')
+const { Arch } = require('electron-builder')
 
-const packageFile = require('./../package.json')
-const version = packageFile.version
-const platform = process.argv.find(arg => arg.match('platform')).split('=')[1]
+const { version } = require('../package.json')
+const createPackage = require('./createPackage.js')
 
-function toArch (platform) {
-  switch (platform) {
-    case 'x86':
-      return Arch.x64
-    case 'arm64':
-      return Arch.arm64
+async function buildMac () {
+  const platform = process.argv.find(arg => arg.startsWith('--platform='))?.split('=')[1]
+  const arch = { x86: Arch.x64, arm64: Arch.arm64 }[platform]
+  if (arch === undefined) {
+    throw new Error('Specify --platform=x86 or --platform=arm64')
   }
+
+  const packagePath = await createPackage('mac', { arch })
+  const bundle = path.join(packagePath, 'Min.app')
+  const archive = path.join('dist', 'app', 'min-v' + version + '-mac-' + platform + '.zip')
+
+  // Flipping Electron's fuses invalidates the original signature. Ad-hoc
+  // signing restores a valid local signature but does not notarize the app.
+  execFileSync('codesign', ['--force', '--deep', '--sign', '-', bundle], { stdio: 'inherit' })
+  execFileSync('codesign', ['--verify', '--deep', '--strict', bundle], { stdio: 'inherit' })
+  // Preserve the framework symlinks and permissions inside the app bundle.
+  execFileSync('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', bundle, archive], { stdio: 'inherit' })
 }
 
-require('./createPackage.js')('mac', { arch: toArch(platform) }).then(function (packagePath) {
-  if (platform === 'arm64') {
-    execSync('codesign -s - -a arm64 -f --deep ' + packagePath + '/Min.app')
-  }
-
-  /* create output directory if it doesn't exist */
-
-  if (!fs.existsSync('dist/app')) {
-    fs.mkdirSync('dist/app')
-  }
-
-  /* create zip file */
-
-  var output = fs.createWriteStream('dist/app/min-v' + version + '-mac-' + platform + '.zip')
-  var archive = archiver('zip', {
-    zlib: { level: 9 }
-  })
-
-  archive.directory(path.resolve(packagePath, 'Min.app'), 'Min.app')
-
-  archive.pipe(output)
-  archive.finalize()
+buildMac().catch(error => {
+  console.error(error)
+  process.exitCode = 1
 })

@@ -70,13 +70,17 @@ const defaultKeybindings = {
       return false
     })
 
+    keybindings.defineShortcut('searchTabs', function () {
+      tabEditor.showTabSearch()
+    })
+
     keybindings.defineShortcut('runShortcut', function (e) {
       tabEditor.show(tabs.getSelected(), '!')
     })
 
     keybindings.defineShortcut('closeTab', function (e) {
       browserUI.closeTab(tabs.getSelected())
-    }, { contexts: ['default'] })
+    })
 
     keybindings.defineShortcut('moveTabLeft', function (e) {
       browserUI.moveTabLeft(tabs.getSelected())
@@ -92,7 +96,7 @@ const defaultKeybindings = {
         return
       }
 
-      var restoredTab = tasks.getSelected().tabHistory.pop()
+      var restoredTab = tabs.tabHistory.pop()
 
       // The tab history stack is empty
       if (!restoredTab) {
@@ -140,6 +144,12 @@ const defaultKeybindings = {
     })
 
     keybindings.defineShortcut({ keys: 'esc' }, function (e) {
+      if (tabEditor.isTabSearchOpen()) {
+        tabEditor.hide()
+        webviews.focus()
+        return
+      }
+
       if (webviews.placeholderRequests.length === 0 && document.activeElement.tagName !== 'INPUT') {
         webviews.callAsync(tabs.getSelected(), 'stop')
       }
@@ -187,63 +197,13 @@ const defaultKeybindings = {
       }
     })
 
-    keybindings.defineShortcut('switchToNextTask', function (d) {
-      if (focusMode.enabled()) {
-        focusMode.warn()
-        return
-      }
-
-      const taskSwitchList = tasks.filter(t => !tasks.isCollapsed(t.id))
-
-      const currentTaskIdx = taskSwitchList.findIndex(t => t.id === tasks.getSelected().id)
-
-      const nextTask = taskSwitchList[currentTaskIdx + 1] || taskSwitchList[0]
-      browserUI.switchToTask(nextTask.id)
-    })
-
-    keybindings.defineShortcut('switchToPreviousTask', function (d) {
-      if (focusMode.enabled()) {
-        focusMode.warn()
-        return
-      }
-
-      const taskSwitchList = tasks.filter(t => !tasks.isCollapsed(t.id))
-
-      const currentTaskIdx = taskSwitchList.findIndex(t => t.id === tasks.getSelected().id)
-      taskCount = taskSwitchList.length
-
-      const previousTask = taskSwitchList[currentTaskIdx - 1] || taskSwitchList[taskCount - 1]
-      browserUI.switchToTask(previousTask.id)
-    })
-
-    // shift+option+cmd+x should switch to task x
-
-    for (var i = 1; i < 10; i++) {
-      (function (i) {
-        keybindings.defineShortcut({ keys: 'shift+option+mod+' + i }, function (e) {
-          if (focusMode.enabled()) {
-            focusMode.warn()
-            return
-          }
-
-          const taskSwitchList = tasks.filter(t => !tasks.isCollapsed(t.id))
-          if (taskSwitchList[i - 1]) {
-            browserUI.switchToTask(taskSwitchList[i - 1].id)
-          }
-        })
-      })(i)
-    }
-
     keybindings.defineShortcut('closeAllTabs', function (d) { // destroys all current tabs, and creates a new, empty tab. Kind of like creating a new window, except the old window disappears.
       if (focusMode.enabled()) {
         focusMode.warn()
         return
       }
 
-      var tset = tabs.get()
-      for (var i = 0; i < tset.length; i++) {
-        browserUI.destroyTab(tset[i].id)
-      }
+      tabs.get().forEach(tab => browserUI.destroyTab(tab.id))
 
       browserUI.addTab() // create a new, blank tab
     })

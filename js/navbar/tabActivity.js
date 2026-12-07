@@ -26,7 +26,7 @@ var tabActivity = {
   initialize: function () {
     setInterval(tabActivity.refresh, 7500)
 
-    tasks.on('tab-selected', this.refresh)
+    tabs.on('tab-selected', this.refresh)
   }
 }
 

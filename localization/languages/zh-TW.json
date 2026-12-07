@@ -79,7 +79,7 @@
     "taskDeleteWarning": {
       "unsafeHTML": "工作已刪除 <a>復原</a>"
     },
-    "tasksSearchTabs": "搜尋標籤",
+    "tabSearchLabel": "搜尋標籤",
     "returnToTask": "還原上次的工作",
     "taskDescriptionTwo": "%t 和 %t",
     "taskDescriptionThree": "%t，%t，和其他%n個分頁",

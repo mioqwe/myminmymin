@@ -11,20 +11,6 @@ var tabBar = require('navbar/tabBar.js')
 var tabEditor = require('navbar/tabEditor.js')
 var searchbar = require('searchbar/searchbar.js')
 
-/* creates a new task */
-
-function addTask () {
-  // insert after current task
-  let index
-  if (tasks.getSelected()) {
-    index = tasks.getIndex(tasks.getSelected().id) + 1
-  }
-  tasks.setSelected(tasks.add({}, index))
-
-  tabBar.updateAll()
-  addTab()
-}
-
 /* creates a new tab */
 
 /*
@@ -39,8 +25,10 @@ function addTab (tabId = tabs.add(), options = {}) {
   * The current tab is empty, and the new tab has a URL
   */
 
-  if (!options.openInBackground && !tabs.get(tabs.getSelected()).url && ((!tabs.get(tabs.getSelected()).private && tabs.get(tabId).private) || tabs.get(tabId).url)) {
-    destroyTab(tabs.getSelected())
+  const currentId = tabs.getSelected()
+  const currentTab = currentId && tabs.get(currentId)
+  if (!options.openInBackground && currentTab && currentId !== tabId && !currentTab.url && ((!currentTab.private && tabs.get(tabId).private) || tabs.get(tabId).url)) {
+    destroyTab(currentId)
   }
 
   tabBar.addTab(tabId)
@@ -48,9 +36,10 @@ function addTab (tabId = tabs.add(), options = {}) {
 
   if (!options.openInBackground) {
     switchToTab(tabId, {
-      focusWebview: options.enterEditMode === false
+      focusWebview: !options.keepEditorOpen && options.enterEditMode === false,
+      keepEditorOpen: options.keepEditorOpen
     })
-    if (options.enterEditMode !== false) {
+    if (options.enterEditMode !== false && !options.keepEditorOpen) {
       tabEditor.show(tabId)
     }
   } else {
@@ -68,59 +57,22 @@ function moveTabRight (tabId = tabs.getSelected()) {
   tabBar.updateAll()
 }
 
-/* destroys a task object and the associated webviews */
-
-function destroyTask (id) {
-  var task = tasks.get(id)
-
-  task.tabs.forEach(function (tab) {
-    webviews.destroy(tab.id)
-  })
-
-  tasks.destroy(id)
-}
-
 /* destroys the webview and tab element for a tab */
-function destroyTab (id) {
+function destroyTab (id, { moved = false } = {}) {
   tabBar.removeTab(id)
-  tabs.destroy(id) // remove from state - returns the index of the destroyed tab
-  webviews.destroy(id) // remove the webview
-}
-
-/* destroys a task, and either switches to the next most-recent task or creates a new one */
-
-function closeTask (taskId) {
-  var previousCurrentTask = tasks.getSelected().id
-
-  destroyTask(taskId)
-
-  if (taskId === previousCurrentTask) {
-    // the current task was destroyed, find another task to switch to
-
-    if (tasks.getLength() === 0) {
-      // there are no tasks left, create a new one
-      return addTask()
-    } else {
-      // switch to the most-recent task
-
-      var recentTaskList = tasks.map(function (task) {
-        return { id: task.id, lastActivity: tasks.getLastActivity(task.id) }
-      })
-
-      const mostRecent = recentTaskList.reduce(
-        (latest, current) => current.lastActivity > latest.lastActivity ? current : latest
-      )
-
-      return switchToTask(mostRecent.id)
-    }
-  }
+  webviews.destroy(id, { moved })
+  tabs.destroy(id, { remember: !moved })
 }
 
 /* destroys a tab, and either switches to the next tab or creates a new one */
 
-function closeTab (tabId) {
+function closeTab (tabId, { moved = false, keepEditorOpen = false } = {}) {
+  if (!tabs.has(tabId)) {
+    return
+  }
+
   /* disabled in focus mode */
-  if (focusMode.enabled()) {
+  if (!moved && focusMode.enabled()) {
     focusMode.warn()
     return
   }
@@ -130,21 +82,21 @@ function closeTab (tabId) {
     var nextTab =
     tabs.getAtIndex(currentIndex - 1) || tabs.getAtIndex(currentIndex + 1)
 
-    destroyTab(tabId)
+    destroyTab(tabId, { moved })
 
     if (nextTab) {
-      switchToTab(nextTab.id)
+      switchToTab(nextTab.id, { focusWebview: !keepEditorOpen, keepEditorOpen })
     } else {
-      addTab()
+      addTab(undefined, { keepEditorOpen })
     }
   } else {
-    destroyTab(tabId)
+    destroyTab(tabId, { moved })
   }
 }
 
 function setWindowTitle () {
-  const task = tasks.getSelected()
-  const tab = task.tabs.get(task.tabs.getSelected())
+  const id = tabs.getSelected()
+  const tab = id && tabs.get(id)
 
   const truncateString = (str, len) => {
     if (str.length > len) {
@@ -155,8 +107,7 @@ function setWindowTitle () {
   }
 
   const title = [
-    truncateString(tab.title || '', 100),
-    truncateString(task.name || '', 100),
+    truncateString(tab?.title || '', 100),
     'Min'
   ].filter(str => !!str).join(' | ')
 
@@ -166,46 +117,10 @@ function setWindowTitle () {
   }
 }
 
-/* changes the currently-selected task and updates the UI */
+tabs.on('tab-selected', setWindowTitle)
 
-function switchToTask (id) {
-  tasks.setSelected(id)
-
-  tabBar.updateAll()
-
-  var taskData = tasks.get(id)
-
-  if (taskData.tabs.count() > 0) {
-    var selectedTab = taskData.tabs.getSelected()
-
-    // if the task has no tab that is selected, switch to the most recent one
-
-    if (!selectedTab) {
-      selectedTab = taskData.tabs.get().sort(function (a, b) {
-        return b.lastActivity - a.lastActivity
-      })[0].id
-    }
-
-    switchToTab(selectedTab)
-  } else {
-    addTab()
-  }
-
-  setWindowTitle(taskData)
-}
-
-tasks.on('task-updated', function (id, key) {
-  if (key === 'name' && id === tasks.getSelected().id) {
-    setWindowTitle()
-  }
-})
-
-tasks.on('tab-selected', function () {
-  setWindowTitle()
-})
-
-tasks.on('tab-updated', function (id, key) {
-  if (key === 'title') {
+tabs.on('tab-updated', function (id, key) {
+  if (key === 'title' && id === tabs.getSelected()) {
     setWindowTitle()
   }
 })
@@ -221,7 +136,9 @@ function switchToTab (id, options) {
     focus: options.focusWebview !== false
   })
 
-  tabEditor.hide()
+  if (!options.keepEditorOpen) {
+    tabEditor.hide()
+  }
 
   if (!tabs.get(id).url) {
     document.body.classList.add('is-ntp')
@@ -230,9 +147,9 @@ function switchToTab (id, options) {
   }
 }
 
-tasks.on('tab-updated', function (id, key) {
-  if (key === 'url' && id === tabs.getSelected()) {
-    document.body.classList.remove('is-ntp')
+tabs.on('tab-updated', function (id, key) {
+  if (id === tabs.getSelected() && key === 'url') {
+    document.body.classList.toggle('is-ntp', !tabs.get(id).url)
   }
 })
 
@@ -301,13 +218,9 @@ tabBar.events.on('tab-closed', function (id) {
 })
 
 module.exports = {
-  addTask,
   addTab,
-  destroyTask,
   destroyTab,
-  closeTask,
   closeTab,
-  switchToTask,
   switchToTab,
   moveTabLeft,
   moveTabRight

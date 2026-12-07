@@ -79,7 +79,7 @@
     "taskDeleteWarning": {
       "unsafeHTML": "ลบงานแล้ว <a>จะเลิกทำหรือไม่?</a>"
     },
-    "tasksSearchTabs": "ค้นหาแท็บ",
+    "tabSearchLabel": "ค้นหาแท็บ",
     "returnToTask": "กลับไปยังงานก่อนหน้าของคุณ",
     "taskDescriptionTwo": "%t และ %t", //used to describe a task that has two tabs, %t is replaced with the tab titles
     "taskDescriptionThree": "%t, %t, และ %n ยังมีอีก", //used to describe a task that has three or more tabs

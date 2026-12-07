@@ -16,7 +16,7 @@ function buildAppMenu (options = {}) {
     return null
   }
 
-  var tabTaskActions = [
+  var tabActions = [
     {
       label: l('appMenuNewTab'),
       accelerator: getFormattedKeyMapEntry('addTab'),
@@ -33,15 +33,6 @@ function buildAppMenu (options = {}) {
       click: function (item, window, event) {
         if (!event.triggeredByAccelerator) {
           sendIPCToWindow(window, 'addPrivateTab')
-        }
-      }
-    },
-    {
-      label: l('appMenuNewTask'),
-      accelerator: getFormattedKeyMapEntry('addTask'),
-      click: function (item, window, event) {
-        if (!event.triggeredByAccelerator) {
-          sendIPCToWindow(window, 'addTask')
         }
       }
     },
@@ -100,7 +91,7 @@ function buildAppMenu (options = {}) {
   }
 
   var template = [
-    ...(options.secondary ? tabTaskActions : []),
+    ...(options.secondary ? tabActions : []),
     ...(options.secondary ? [{ type: 'separator' }] : []),
     ...(options.secondary ? personalDataItems : []),
     ...(options.secondary ? [{ type: 'separator' }] : []),
@@ -151,7 +142,7 @@ function buildAppMenu (options = {}) {
     {
       label: l('appMenuFile'),
       submenu: [
-        ...(!options.secondary ? tabTaskActions : []),
+        ...(!options.secondary ? tabActions : []),
         ...(!options.secondary ? [{ type: 'separator' }] : []),
         {
           label: l('appMenuSavePageAs'),
@@ -345,8 +336,7 @@ function buildAppMenu (options = {}) {
               accelerator: (isDevelopmentMode ? 'alt+CmdOrCtrl+R' : undefined),
               click: function (item, focusedWindow) {
                 destroyAllViews()
-                windows.getAll().forEach(win => win.close())
-                createWindow()
+                windows.getAll().forEach(win => getWindowWebContents(win).reload())
               }
             },
             {
@@ -483,12 +473,6 @@ function createDockMenu () {
         label: l('appMenuNewPrivateTab'),
         click: function (item, window) {
           sendIPCToWindow(window, 'addPrivateTab')
-        }
-      },
-      {
-        label: l('appMenuNewTask'),
-        click: function (item, window) {
-          sendIPCToWindow(window, 'addTask')
         }
       },
       {

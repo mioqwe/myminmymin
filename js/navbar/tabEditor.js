@@ -1,3 +1,4 @@
+const { ipcRenderer } = require('electron')
 var searchbar = require('searchbar/searchbar.js')
 var webviews = require('webviews.js')
 var modalMode = require('modalMode.js')
@@ -11,7 +12,16 @@ const tabEditor = {
   input: document.getElementById('tab-editor-input'),
   star: null,
   isShown: false,
-  show: function (tabId, editingValue, showSearchbar) {
+  isTabSearchOpen: function () {
+    return searchbar.scope === 'tabs'
+  },
+  showTabSearch: function () {
+    const tabId = tabs?.getSelected()
+    if (tabId) {
+      tabEditor.show(tabId, '', true, 'tabs')
+    }
+  },
+  show: function (tabId, editingValue, showSearchbar, scope = null) {
     /* Edit mode is not available in modal mode. */
     if (modalMode.enabled()) {
       return
@@ -20,10 +30,22 @@ const tabEditor = {
     tabEditor.container.hidden = false
     tabEditor.isShown = true
 
-    bookmarkStar.update(tabId, tabEditor.star)
-    contentBlockingToggle.update(tabId, tabEditor.contentBlockingToggle)
+    if (scope) {
+      tabEditor.star.hidden = true
+      tabEditor.contentBlockingToggle.hidden = true
+    } else {
+      bookmarkStar.update(tabId, tabEditor.star)
+      contentBlockingToggle.update(tabId, tabEditor.contentBlockingToggle)
+    }
 
-    webviews.requestPlaceholder('editMode')
+    if (scope === 'tabs') {
+      if (webviews.placeholderRequests.includes('editMode')) {
+        webviews.hidePlaceholder('editMode', { focus: false })
+      }
+    } else {
+      webviews.requestPlaceholder('editMode')
+    }
+    webviews.releaseFocus()
 
     document.body.classList.add('is-edit-mode')
 
@@ -32,28 +54,30 @@ const tabEditor = {
       currentURL = ''
     }
 
-    tabEditor.input.value = editingValue || currentURL
+    const placeholder = l(scope === 'tabs' ? 'tabSearchLabel' : 'searchbarPlaceholder')
+    tabEditor.input.setAttribute('placeholder', placeholder)
+    tabEditor.input.setAttribute('aria-label', placeholder)
+    tabEditor.input.removeAttribute('data-autocomplete-text')
+    tabEditor.input.removeAttribute('data-autocomplete-ref')
+    tabEditor.input.value = scope ? '' : editingValue || currentURL
     tabEditor.input.focus()
-    if (!editingValue) {
+    if (!editingValue && !scope) {
       tabEditor.input.select()
     }
     // https://github.com/minbrowser/min/discussions/1506
     tabEditor.input.scrollLeft = 0
 
-    searchbar.show(tabEditor.input)
+    searchbar.show(tabEditor.input, scope)
 
     if (showSearchbar !== false) {
-      if (editingValue) {
-        searchbar.showResults(editingValue, null)
-      } else {
-        searchbar.showResults('', null)
-      }
+      searchbar.showResults(scope ? '' : editingValue || '')
     }
 
     /* animation */
     if (tabs.count() > 1) {
       requestAnimationFrame(function () {
         var item = document.querySelector(`.tab-item[data-tab="${tabId}"]`)
+        if (!item || !tabEditor.isShown) return
         var originCoordinates = item.getBoundingClientRect()
 
         var finalCoordinates = document.querySelector('#tabs').getBoundingClientRect()
@@ -80,11 +104,11 @@ const tabEditor = {
 
     document.body.classList.remove('is-edit-mode')
 
-    webviews.hidePlaceholder('editMode')
+    if (webviews.placeholderRequests.includes('editMode')) {
+      webviews.hidePlaceholder('editMode')
+    }
   },
   initialize: function () {
-    tabEditor.input.setAttribute('placeholder', l('searchbarPlaceholder'))
-
     tabEditor.star = bookmarkStar.create()
     tabEditor.container.appendChild(tabEditor.star)
 
@@ -101,7 +125,7 @@ const tabEditor = {
 
       // handles all inputs except for the case where the selection is moved (since we call preventDefault() there)
       searchbar.showResults(this.value, {
-        isDeletion: e.inputType.includes('delete')
+        isDeletion: e.inputType?.includes('delete')
       })
     })
 
@@ -109,7 +133,18 @@ const tabEditor = {
       searchbar.showResults(this.value)
     })
 
+    tabEditor.input.addEventListener('keydown', function (e) {
+      if (searchbar.scope && e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault()
+        searchbar.activateFirstResult()
+      }
+    })
+
     tabEditor.input.addEventListener('keypress', function (e) {
+      if (searchbar.scope) {
+        return
+      }
+
       if (e.keyCode === 13) { // return key pressed; update the url
         if (this.getAttribute('data-autocomplete-text') && this.getAttribute('data-autocomplete-text').toLowerCase() === this.value.toLowerCase()) {
           // The original autocompletion can contain additional information, such as a protocol or different capitalization than what was typed
@@ -131,6 +166,11 @@ const tabEditor = {
 
     document.getElementById('webviews').addEventListener('click', function () {
       tabEditor.hide()
+    })
+    ipcRenderer.on('page-clicked', function (e, tabId) {
+      if (tabEditor.isTabSearchOpen() && tabId === tabs.getSelected()) {
+        tabEditor.hide()
+      }
     })
   }
 }

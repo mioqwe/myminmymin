@@ -1,59 +1,46 @@
-name: Build Package
-on: [workflow_dispatch]
+name: Build Min Releases
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
   build:
+    name: ${{ matrix.artifact }}
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            cmd: npm run buildDebian
-            artifact: linux-deb-package
-            path: dist/app/*.deb
-          - os: ubuntu-latest
-            cmd: npm run buildRedhat
-            artifact: linux-rpm-package
-            path: dist/app/*.rpm
-          - os: windows-latest
-            cmd: npm run buildWindows
-            artifact: windows-package
+          - os: ubuntu-24.04
+            cmd: npm run buildDebian && npm run buildAppImage
+            artifact: min-linux
             path: |
-              dist/app/*.zip
-              dist/app/*.exe
+              dist/app/*.deb
+              dist/app/*.AppImage
           - os: macos-15
-            env:
-              SDKROOT: /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk
             cmd: npm run buildMacIntel
-            artifact: darwin-x86-package
-            path: dist/app/*.zip
+            artifact: min-macos-intel
+            path: dist/app/*-mac-x86.zip
           - os: macos-15
-            env:
-              SDKROOT: /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk
             cmd: npm run buildMacArm
-            artifact: darwin-arm-package
-            path: dist/app/*.zip
+            artifact: min-macos-apple-silicon
+            path: dist/app/*-mac-arm64.zip
     env:
-      SDKROOT: ${{ matrix.env.SDKROOT }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-node@v4
-      with:
-        node-version: 25
-    - run: npm install --omit=optional
-    # https://github.com/electron-userland/electron-builder/issues/9057
-    - uses: ruby/setup-ruby@v1
-      if: matrix.artifact == 'linux-rpm-package'
-      with:
-        ruby-version: '3.3'
-    - name: Install system fpm
-      if: matrix.artifact == 'linux-rpm-package'
-      run: |
-        gem install fpm --no-document
-        echo "USE_SYSTEM_FPM=true" >> "$GITHUB_ENV"
-    - name: build package
-      run: ${{ matrix.cmd }}
-    - name: upload package
-      uses: actions/upload-artifact@v4
-      with:
-        name: ${{ matrix.artifact }}
-        path: ${{ matrix.path }}
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --omit=optional
+      - run: node --test
+      - name: Build packages
+        run: ${{ matrix.cmd }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.path }}
+          if-no-files-found: error

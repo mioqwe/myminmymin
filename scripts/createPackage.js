@@ -77,6 +77,9 @@ module.exports = function (platform, extraOptions) {
       // localization files are compiled and copied to dist
       '!localization/',
       '!scripts/',
+      '!test/**',
+      '!.cache/**',
+      '!.min-dev-profile/**',
       // These are bundled in.
       '!**/main',
       // parts of modules that aren"t needed

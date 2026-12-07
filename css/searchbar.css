@@ -13,6 +13,11 @@
   overflow-y: auto;
 }
 
+#searchbar[data-searchbar-scope="tabs"] {
+  max-height: min(36vh, 320px);
+  padding-right: max(0.5rem, var(--control-space-left));
+}
+
 body:not(.is-ntp) #searchbar,
 body.ntp-has-background #searchbar {
   box-shadow: rgba(0, 0, 0, 0.25) 0px 3px 4px -2px;
@@ -74,6 +79,29 @@ body:not(.mac) #searchbar .searchbar-item.has-action-button:hover i,
 .fullscreen #searchbar .searchbar-item.has-action-button:hover .icon-image,
 body:not(.mac) #searchbar .searchbar-item.has-action-button:hover .icon-image {
   display: none;
+}
+
+/* Tab Search swaps the arrow for a close button in the same slot. */
+#searchbar [data-plugin="tabs"] .searchbar-item {
+  padding-right: 2.85rem;
+}
+
+#searchbar [data-plugin="tabs"] .searchbar-item > i,
+#searchbar [data-plugin="tabs"] .action-button {
+  left: auto;
+  right: 1.55rem;
+  top: 50%;
+  transform: translate(50%, -50%);
+}
+
+#searchbar [data-plugin="tabs"] .searchbar-item.has-action-button:focus-within > i,
+body.touch #searchbar [data-plugin="tabs"] .searchbar-item.has-action-button > i,
+#searchbar [data-plugin="tabs"] .searchbar-item.has-action-button:hover > i {
+  visibility: hidden;
+}
+
+#searchbar [data-plugin="tabs"] .searchbar-item:focus-within .action-button {
+  opacity: 0.85;
 }
 
 #searchbar .image.color-circle {

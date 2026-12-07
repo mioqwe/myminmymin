@@ -79,7 +79,7 @@
     "taskDeleteWarning": {
       "unsafeHTML": "Tasca eliminada. <a>Desfer?</a>"
     },
-    "tasksSearchTabs": "Cercar pestanyes",
+    "tabSearchLabel": "Cercar pestanyes",
     "returnToTask": "Tornar a la teva tasca anterior",
     "taskDescriptionTwo": "%t i %t", //used to describe a task that has two tabs, %t is replaced with the tab titles
     "taskDescriptionThree": "%t, %t, i %n més", //used to describe a task that has three or more tabs

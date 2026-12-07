@@ -79,7 +79,7 @@
     "taskDeleteWarning": {
       "unsafeHTML": "Görev silindi. <a>Geri al</a>"
     },
-    "tasksSearchTabs": "Sekmelerde Ara",
+    "tabSearchLabel": "Sekmelerde Ara",
     "returnToTask": "Önceki göreve geri dön",
     "taskDescriptionTwo": "%t ve %t",
     "taskDescriptionThree": "%t, %t ve %n fazlası",

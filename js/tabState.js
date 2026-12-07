@@ -1,8 +1,7 @@
-const TaskList = require('tabState/task.js')
+const TabList = require('tabState/tab.js')
 
 function initialize () {
-  window.tasks = new TaskList()
-  window.tabs = undefined
+  window.tabs = new TabList()
 }
 
 module.exports = { initialize }

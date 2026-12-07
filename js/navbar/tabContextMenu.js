@@ -3,6 +3,7 @@ const browserUI = require('browserUI.js')
 const webviews = require('webviews.js')
 const readerView = require('readerView.js')
 const urlParser = require('util/urlParser.js')
+const focusMode = require('focusMode.js')
 
 const tabContextMenu = {
   show: function (tabId) {
@@ -20,22 +21,14 @@ const tabContextMenu = {
         },
         {
           label: l('tabMenuNewWindow'),
-          click: function () {
-            // insert after current task
-            let index
-            if (tasks.getSelected()) {
-              index = tasks.getIndex(tasks.getSelected().id) + 1
+          click: async function () {
+            if (focusMode.enabled()) {
+              focusMode.warn()
+              return
             }
-            const newTask = tasks.get(tasks.add({}, index))
-
-            const targetTab = tabs.get(tabId)
-            tabs.destroy(targetTab.id)
-
-            newTask.tabs.add(targetTab)
-
-            ipc.send('newWindow', { initialTask: newTask.id })
-
-            browserUI.switchToTask(tasks.getSelected().id)
+            if (tabs.has(tabId) && await ipc.invoke('move-tab-to-new-window', tabs.toPermanentState(tabs.get(tabId)))) {
+              browserUI.closeTab(tabId, { moved: true })
+            }
           }
         }
       ]

@@ -211,6 +211,10 @@ function createItem (data) {
     button.tabIndex = -1
     button.classList.add('i')
     button.classList.add(data.button.icon)
+    if (data.button.label) {
+      button.setAttribute('aria-label', data.button.label)
+      button.title = data.button.label
+    }
 
     button.addEventListener('click', function (e) {
       e.stopPropagation()
@@ -264,7 +268,7 @@ function createItem (data) {
 
   item.addEventListener('keydown', function (e) {
     // return should act like click
-    if (e.keyCode === 13) {
+    if (e.keyCode === 13 && e.target === item) {
       item.click()
       e.stopPropagation()
     }

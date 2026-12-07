@@ -79,7 +79,7 @@
     "taskDeleteWarning": {
       "unsafeHTML": "Tugas dihapus. <a>Urungkan?</a>"
     },
-    "tasksSearchTabs": "Cari tab",
+    "tabSearchLabel": "Cari tab",
     "returnToTask": "Kembali ke tugas sebelumnya",
     "taskDescriptionTwo": "%t dan %t", //used to describe a task that has two tabs, %t is replaced with the tab titles
     "taskDescriptionThree": "%t, %t, dan %n lainnya", //used to describe a task that has three or more tabs

@@ -79,7 +79,7 @@
     "taskDeleteWarning": {
       "unsafeHTML": "Task eliminato. <a>Annullare?</a>"
     },
-    "tasksSearchTabs": "Cerca scheda",
+    "tabSearchLabel": "Cerca scheda",
     "returnToTask": "Torna al task precedente",
     "taskDescriptionTwo": "%t , %t",
     "taskDescriptionThree": "%t, %t, e altri %n",
