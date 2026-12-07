@@ -20,11 +20,11 @@ jobs:
             path: |
               dist/app/*.deb
               dist/app/*.AppImage
-          - os: macos-15
+          - os: macos-15-intel
             cmd: npm run buildMacIntel
             artifact: min-macos-intel
             path: dist/app/*-mac-x86.zip
-          - os: macos-15
+          - os: macos-26
             cmd: npm run buildMacArm
             artifact: min-macos-apple-silicon
             path: dist/app/*-mac-arm64.zip
