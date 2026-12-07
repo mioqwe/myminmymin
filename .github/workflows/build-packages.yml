@@ -24,7 +24,9 @@ jobs:
             cmd: npm run buildMacIntel
             artifact: min-macos-intel
             path: dist/app/*-mac-x86.zip
-          - os: macos-26
+          # Electron provides an arm64 bundle and we do not rebuild native modules,
+          # so this can also be packaged and signed on an Intel macOS runner.
+          - os: macos-15-intel
             cmd: npm run buildMacArm
             artifact: min-macos-apple-silicon
             path: dist/app/*-mac-arm64.zip
