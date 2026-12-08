@@ -12,12 +12,24 @@ main.build.js
 /coverage/
 *.lcov
 
-# Local caches, logs, and Electron test profiles
+# Local caches and logs
 /.cache/
 /.electron-cache/
-/.min-dev-profile/
 *.log
 *.dmp
+
+# Min profiles, backups, and sensitive files copied into the checkout
+/.min-profile/
+/.min-dev-profile/
+/Min/
+/Min-development/
+/min-profile-backups/
+/.config/Min/
+/.config/Min-development/
+sessionRestore.json
+sessionRestore-*.json
+sessionRestoreBackup-*.json
+passwordStore
 
 # Local environment and editor files
 .env
