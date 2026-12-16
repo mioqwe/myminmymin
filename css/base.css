@@ -38,7 +38,8 @@ html {
 }
 
 body.dark-mode {
-  background-color: rgb(33, 37, 43);
+  --page-background: rgb(33, 37, 43);
+  background-color: var(--page-background);
   color: lightgrey;
 }
 

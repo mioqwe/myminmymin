@@ -1,8 +1,15 @@
 var settings = require('util/settings/settings.js')
 
 function initialize () {
-  if (settings.get('useSeparateTitlebar') === true) {
+  if (window.globalArgs['window-controls'] === 'system') {
     document.body.classList.add('separate-titlebar')
+  } else {
+    settings.listen('windowControls', function (mode) {
+      // Keep the current buttons until a native frame is created on restart.
+      if (mode !== 'system') {
+        document.body.classList.toggle('show-window-buttons', mode === 'min')
+      }
+    })
   }
 
   var windowIsMaximized = false

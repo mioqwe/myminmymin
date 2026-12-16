@@ -43,6 +43,8 @@ var settings = {
       settings.list = JSON.parse(fileData)
     }
 
+    // Use this window's platform default without saving it as an explicit choice.
+    settings.list.windowControls ??= window.globalArgs['window-controls']
     settings.runChangeCallbacks()
 
     ipc.on('settingChanged', function (e, key, value) {

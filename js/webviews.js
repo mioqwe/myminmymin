@@ -5,7 +5,7 @@ var settings = require('util/settings/settings.js')
 
 var placeholderImg = document.getElementById('webview-placeholder')
 
-var hasSeparateTitlebar = settings.get('useSeparateTitlebar')
+var hasSeparateTitlebar = window.globalArgs['window-controls'] === 'system'
 var windowIsMaximized = false // affects navbar height on Windows
 var windowIsFullscreen = false
 

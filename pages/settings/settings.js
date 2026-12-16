@@ -4,9 +4,9 @@ var contentTypeBlockingContainer = document.getElementById('content-type-blockin
 var banner = document.getElementById('restart-required-banner')
 var siteThemeCheckbox = document.getElementById('checkbox-site-theme')
 var showDividerCheckbox = document.getElementById('checkbox-show-divider')
+var overlayScrollbarsCheckbox = document.getElementById('checkbox-overlay-scrollbars')
 var userscriptsCheckbox = document.getElementById('checkbox-userscripts')
 var userscriptsShowDirectorySection = document.getElementById('userscripts-show-directory')
-var separateTitlebarCheckbox = document.getElementById('checkbox-separate-titlebar')
 var openTabsInForegroundCheckbox = document.getElementById('checkbox-open-tabs-in-foreground')
 var autoPlayCheckbox = document.getElementById('checkbox-enable-autoplay')
 var userAgentCheckbox = document.getElementById('checkbox-user-agent')
@@ -231,6 +231,19 @@ siteThemeCheckbox.addEventListener('change', function (e) {
   settings.set('siteTheme', this.checked)
 })
 
+/* transparent tab bar */
+
+var transparentTabBarCheckbox = document.getElementById('checkbox-transparent-tab-bar')
+
+settings.listen('transparentTabBar', function (value) {
+  transparentTabBarCheckbox.checked = value === true
+})
+
+transparentTabBarCheckbox.addEventListener('change', function () {
+  settings.set('transparentTabBar', this.checked)
+  showRestartRequiredBanner()
+})
+
 /* startup settings */
 
 var startupSettingInput = document.getElementById('startup-options')
@@ -273,6 +286,41 @@ showDividerCheckbox.addEventListener('change', function (e) {
   settings.set('showDividerBetweenTabs', this.checked)
 })
 
+/* overlay scrollbars */
+
+settings.get('overlayScrollbars', function (value) {
+  overlayScrollbarsCheckbox.checked = value !== false
+})
+
+overlayScrollbarsCheckbox.addEventListener('change', function () {
+  settings.set('overlayScrollbars', this.checked)
+  showRestartRequiredBanner()
+})
+
+/* window controls */
+
+var windowControlsPicker = document.getElementById('window-controls')
+
+// macOS provides native traffic lights even with a hidden title bar.
+if (navigator.platform === 'MacIntel') {
+  windowControlsPicker.querySelector('[value="none"]').remove()
+}
+
+settings.listen('windowControls', function (mode) {
+  windowControlsPicker.value = mode
+  transparentTabBarCheckbox.disabled = navigator.platform === 'Win32' && mode === 'system'
+})
+
+windowControlsPicker.addEventListener('change', function () {
+  const mode = this.value
+  settings.get('windowControls', function (previousMode) {
+    settings.set('windowControls', mode)
+    if (mode === 'system' || previousMode === 'system') {
+      showRestartRequiredBanner()
+    }
+  })
+})
+
 /* language setting*/
 
 var languagePicker = document.getElementById('setting-language-picker')
@@ -288,19 +336,6 @@ languagePicker.value = getCurrentLanguage()
 
 languagePicker.addEventListener('change', function () {
   settings.set('userSelectedLanguage', this.value)
-  showRestartRequiredBanner()
-})
-
-/* separate titlebar setting */
-
-settings.get('useSeparateTitlebar', function (value) {
-  if (value === true) {
-    separateTitlebarCheckbox.checked = true
-  }
-})
-
-separateTitlebarCheckbox.addEventListener('change', function (e) {
-  settings.set('useSeparateTitlebar', this.checked)
   showRestartRequiredBanner()
 })
 

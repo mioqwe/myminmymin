@@ -75,6 +75,11 @@ if (settings.get('userSelectedLanguage')) {
   app.commandLine.appendSwitch('lang', settings.get('userSelectedLanguage'))
 }
 
+// Set Chromium's scrollbar mode before the first renderer starts.
+const scrollbarMode = settings.get('overlayScrollbars') === false ? 'classic' : 'overlay'
+const enabledFeatures = app.commandLine.getSwitchValue('enable-features')
+app.commandLine.appendSwitch('enable-features', [enabledFeatures, 'OverlayScrollbar:mode/' + scrollbarMode].filter(Boolean).join(','))
+
 const browserPage = 'min://app/index.html'
 
 var mainMenu = null
@@ -197,6 +202,15 @@ function createWindow (customArgs = {}) {
 }
 
 function createWindowWithBounds (bounds, customArgs) {
+  // Respect the old title bar preference until a window controls mode is chosen.
+  const isHyprland = process.platform === 'linux' && (process.env.HYPRLAND_INSTANCE_SIGNATURE ||
+    (process.env.XDG_CURRENT_DESKTOP || '').toLowerCase().split(':').includes('hyprland'))
+  const defaultControls = settings.get('useSeparateTitlebar') ? 'system' : (isHyprland ? 'none' : 'min')
+  const windowControls = settings.get('windowControls') || defaultControls
+  const useSystemFrame = windowControls === 'system'
+  // Electron only supports transparency on frameless windows on Windows.
+  const transparentTabBar = settings.get('transparentTabBar') === true && !(process.platform === 'win32' && useSystemFrame)
+
   const newWin = new BaseWindow({
     width: bounds.width,
     height: bounds.height,
@@ -204,12 +218,13 @@ function createWindowWithBounds (bounds, customArgs) {
     y: bounds.y,
     minWidth: (process.platform === 'win32' ? 400 : 320), // controls take up more horizontal space on Windows
     minHeight: 350,
-    titleBarStyle: settings.get('useSeparateTitlebar') ? 'default' : 'hidden',
+    titleBarStyle: useSystemFrame ? 'default' : 'hidden',
     trafficLightPosition: { x: 12, y: 10 },
     icon: __dirname + '/icons/icon256.png',
-    frame: settings.get('useSeparateTitlebar'),
+    frame: useSystemFrame,
     alwaysOnTop: settings.get('windowAlwaysOnTop'),
-    backgroundColor: '#fff', // the value of this is ignored, but setting it seems to work around https://github.com/electron/electron/issues/10559
+    transparent: transparentTabBar,
+    backgroundColor: transparentTabBar ? '#00000000' : '#fff',
   })
 
   // windows and linux always use a menu button in the upper-left corner instead
@@ -225,6 +240,8 @@ function createWindowWithBounds (bounds, customArgs) {
       nodeIntegrationInWorker: true, // used by ProcessSpawner
       additionalArguments: [
         '--user-data-path=' + userDataPath,
+        '--window-controls=' + windowControls,
+        ...(transparentTabBar ? ['--transparent-tab-bar'] : []),
         '--app-version=' + app.getVersion(),
         '--app-name=' + app.getName(),
         ...((isDevelopmentMode ? ['--development-mode'] : [])),
@@ -242,6 +259,12 @@ function createWindowWithBounds (bounds, customArgs) {
   }
 
   const chromeFrame = new electron.View()
+  if (transparentTabBar) {
+    // Only the browser chrome should be transparent, never the page views.
+    newWin.contentView.setBackgroundColor('#00000000')
+    chromeFrame.setBackgroundColor('#00000000')
+    mainView.setBackgroundColor('#00000000')
+  }
   chromeFrame.addChildView(mainView)
   newWin.contentView.addChildView(chromeFrame)
 

@@ -57,7 +57,7 @@ body.rtl.mac:not(.fullscreen):not(.separate-titlebar) {
 
 /* Windows caption buttions */
 
-body.windows:not(.separate-titlebar) {
+body.windows.show-window-buttons {
   --control-space-right: 138px;
 }
 
@@ -76,7 +76,7 @@ body:not(.is-edit-mode) #linux-control-buttons {
   color: var(--tab-edge-right-foreground, var(--theme-foreground-color));
 }
 
-body.windows:not(.separate-titlebar) .windows-caption-buttons {
+body.windows.show-window-buttons .windows-caption-buttons {
   display: flex;
   position: absolute;
   top: var(--control-space-top);
@@ -127,11 +127,11 @@ body.windows:not(.separate-titlebar) .windows-caption-buttons {
   display: none;
 }
 
-body.linux:not(.separate-titlebar) {
+body.linux.show-window-buttons {
   --control-space-right: 96px;
 }
 
-body.linux:not(.separate-titlebar) #linux-control-buttons {
+body.linux.show-window-buttons #linux-control-buttons {
   display: block;
   position: absolute;
   top: calc(9px + var(--control-space-top));

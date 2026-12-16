@@ -19,6 +19,35 @@ body:not(.is-edit-mode) #navbar {
     var(--tab-edge-right-background, var(--theme-background-color)) var(--tab-strip-right, 100%) 100%);
 }
 
+/* Let the desktop show through the tab strip, but keep the page and editor opaque. */
+html.transparent-tab-bar,
+html.transparent-tab-bar body {
+  background-color: transparent;
+}
+.transparent-tab-bar #webviews {
+  background-color: var(--page-background, #fff);
+}
+.transparent-tab-bar body:not(.is-edit-mode) #navbar {
+  --bar-tint: 60%;
+  background-color: color-mix(in srgb, var(--theme-background-color) var(--bar-tint), transparent) !important;
+  background-image: none;
+}
+
+/* Themed tabs supply their own tint. Paint just the two toolbar ends behind them. */
+.transparent-tab-bar body:not(.is-edit-mode) #navbar:has(.site-themed) {
+  background-color: transparent !important;
+  background-image: linear-gradient(to right,
+    color-mix(in srgb, var(--tab-edge-left-background, var(--theme-background-color)) var(--bar-tint), transparent) 0 var(--tab-strip-left),
+    transparent var(--tab-strip-left) var(--tab-strip-right),
+    color-mix(in srgb, var(--tab-edge-right-background, var(--theme-background-color)) var(--bar-tint), transparent) var(--tab-strip-right) 100%);
+}
+.transparent-tab-bar #navbar .tab-item.site-themed {
+  background-color: color-mix(in srgb, var(--site-tab-background) var(--bar-tint), transparent);
+}
+.transparent-tab-bar #navbar .tab-item.site-themed:not(.active):hover {
+  background-color: color-mix(in srgb, var(--site-tab-background) var(--bar-tint), currentColor 8%);
+}
+
 body:not(.is-edit-mode) #menu-button,
 body:not(.is-edit-mode) #toolbar-navigation-buttons {
   color: var(--tab-edge-left-foreground, var(--theme-foreground-color));

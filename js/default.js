@@ -10,6 +10,10 @@ process.argv.forEach(function (arg) {
 
 window.windowId = globalArgs['window-id']
 
+if ('transparent-tab-bar' in globalArgs) {
+  document.documentElement.classList.add('transparent-tab-bar')
+}
+
 window.electron = require('electron')
 window.fs = require('fs')
 window.EventEmitter = require('events')

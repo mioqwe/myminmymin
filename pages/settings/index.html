@@ -124,11 +124,36 @@
       </div>
 
       <div class="setting-section">
+        <input type="checkbox" id="checkbox-transparent-tab-bar" />
+        <label
+          for="checkbox-transparent-tab-bar"
+          data-string="settingsTransparentTabBarToggle"
+        ></label>
+      </div>
+
+      <div class="setting-section">
         <input type="checkbox" id="checkbox-show-divider" />
         <label
           for="checkbox-show-divider"
           data-string="settingsShowDividerToggle"
         ></label>
+      </div>
+
+      <div class="setting-section">
+        <input type="checkbox" id="checkbox-overlay-scrollbars" />
+        <label
+          for="checkbox-overlay-scrollbars"
+          data-string="settingsOverlayScrollbarsToggle"
+        ></label>
+      </div>
+
+      <div class="setting-section">
+        <label for="window-controls" data-string="settingsWindowControls"></label>
+        <select id="window-controls">
+          <option value="min" data-string="settingsWindowControlsMin"></option>
+          <option value="system" data-string="settingsWindowControlsSystem"></option>
+          <option value="none" data-string="settingsWindowControlsNone"></option>
+        </select>
       </div>
 
       <div class="setting-section">
@@ -163,14 +188,6 @@
         <div class="setting-secondary-label" id="userscripts-show-directory" hidden>
           <a data-string="settingsUserscriptShowDirectory"></a>
         </div>
-      </div>
-
-      <div class="setting-section" id="section-separate-titlebar">
-        <input type="checkbox" id="checkbox-separate-titlebar" />
-        <label
-          for="checkbox-separate-titlebar"
-          data-string="settingsSeparateTitlebarToggle"
-        ></label>
       </div>
 
       <div class="setting-section" id="section-open-tabs-in-foreground">
